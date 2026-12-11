@@ -19,7 +19,9 @@ xrayGOUI\
 ├── data\               — данные приложения (создаётся автоматически)
 │   ├── settings.json   — общие настройки (mixed-порт, DNS, авторизация)
 │   └── profiles\<имя>\ — профили: profile.json, config.json, access.log, error.log
+├── stop.cmd / stop.ps1 — скрипты остановки Xray и xrayGOUI
 ├── cmd\xraygoui\       — точка входа
+├── cmd\distbuild\      — сборщик portable-дистрибутива
 └── internal\
     ├── config\         — хранилище + генерация конфигурации Xray
     ├── runner\         — запуск/остановка процесса Xray
@@ -51,6 +53,37 @@ xraygoui.exe -data-dir <папка> — папка данных (по умолч
 ```
 go build -o xraygoui.exe ./cmd/xraygoui
 ```
+
+## Portable-дистрибутив
+
+Чтобы собрать готовый к переносу дистрибутив (исполняемый файл + веб-интерфейс + Xray + скрипты остановки):
+
+```
+go run ./cmd/distbuild
+```
+
+Результат собирается в `dist\xraygoui\` и упаковывается в `dist\xraygoui-dist.zip`:
+
+```
+dist\xraygoui\
+├── xraygoui.exe
+├── web\                — веб-интерфейс
+├── Xray\               — бинарник Xray, geoip.dat / geosite.dat, wintun.dll
+├── data\               — пустая; профили и настройки появятся при первом запуске
+└── stop.cmd / stop.ps1
+```
+
+Папка полностью самодостаточна: скопируйте её (или распакуйте zip) на любой
+компьютер с Windows и запустите `xraygoui.exe` — Go и исходный код не нужны.
+
+Флаги:
+
+```
+go run ./cmd/distbuild -dist <папка> — папка вывода (по умолчанию dist)
+go run ./cmd/distbuild -skip-zip     — не создавать zip-архив
+```
+
+Папка `dist\` исключена из git.
 
 ## REST API (кратко)
 

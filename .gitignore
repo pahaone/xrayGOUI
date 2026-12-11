@@ -1,6 +1,9 @@
 # Compiled binaries
 *.exe
 
+# Portable distribution assembled by cmd/distbuild
+dist/
+
 # Xray binary distribution files (download separately from https://github.com/XTLS/Xray-core/releases)
 Xray/*
 !Xray/xray_no_window.cmd

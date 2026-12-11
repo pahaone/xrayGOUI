@@ -19,7 +19,9 @@ xrayGOUI\
 ├── data\               — application data (created automatically)
 │   ├── settings.json   — global settings (mixed port, DNS, auth)
 │   └── profiles\<name> — profiles: profile.json, config.json, access.log, error.log
+├── stop.cmd / stop.ps1 — scripts that stop Xray and xrayGOUI
 ├── cmd\xraygoui\       — entry point
+├── cmd\distbuild\      — portable distribution builder
 └── internal\
     ├── config\         — storage + Xray config generation
     ├── runner\         — starting/stopping the Xray process
@@ -51,6 +53,37 @@ then terminates xrayGOUI.
 ```
 go build -o xraygoui.exe ./cmd/xraygoui
 ```
+
+## Portable distribution
+
+To assemble a ready-to-run distribution (executable + web UI + Xray + stop scripts):
+
+```
+go run ./cmd/distbuild
+```
+
+The result is placed in `dist\xraygoui\` and packed into `dist\xraygoui-dist.zip`:
+
+```
+dist\xraygoui\
+├── xraygoui.exe
+├── web\                — web interface
+├── Xray\               — Xray binary, geoip.dat / geosite.dat, wintun.dll
+├── data\               — empty; profiles and settings appear on first use
+└── stop.cmd / stop.ps1
+```
+
+The folder is fully self-contained: copy it (or extract the zip) to any Windows
+machine and run `xraygoui.exe` — no Go toolchain or source code required.
+
+Flags:
+
+```
+go run ./cmd/distbuild -dist <folder> — output folder (defaults to dist)
+go run ./cmd/distbuild -skip-zip      — do not create the zip archive
+```
+
+The `dist\` folder is excluded from git.
 
 ## REST API (brief)
 
