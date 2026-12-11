@@ -15,3 +15,6 @@ data/
 
 # Misc
 testConnect.txt
+
+# Cline rules (local agent config)
+.clinerules
