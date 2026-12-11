@@ -144,6 +144,41 @@ async function createProfile(name) {
   } catch (e) { toast(e.message, true); }
 }
 
+// ---------- import from a share link (clipboard) ----------
+
+// openImportDialog shows the import dialog and tries to prefill the link
+// field from the clipboard (works on localhost; the error is ignored so the
+// user can still paste manually with Ctrl+V).
+async function openImportDialog() {
+  $('#import-link').value = '';
+  $('#import-name').value = '';
+  $('#import-dialog').showModal();
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text && !$('#import-link').value) $('#import-link').value = text.trim();
+  } catch { /* no clipboard access — paste manually */ }
+  $('#import-link').focus();
+}
+
+async function importProfile() {
+  const link = $('#import-link').value.trim();
+  if (!link) { toast(I18N.t('toast.needLink'), true); return; }
+  try {
+    const created = await postJSON('/profiles/import', {
+      link,
+      name: $('#import-name').value.trim(),
+    });
+    $('#import-dialog').close();
+    state.current = created;
+    state.editMode = 'form';
+    state.jsonDirty = false;
+    await loadProfiles();
+    renderForm();
+    refreshStatus();
+    toast(I18N.t('toast.profileCreated', { name: created.name }));
+  } catch (e) { toast(e.message, true); }
+}
+
 // checkExtraJson validates the xhttp extra JSON field before saving.
 function checkExtraJson() {
   const o = state.current.spec;
@@ -632,6 +667,10 @@ function init() {
     if (!name) { toast(I18N.t('toast.needProfileName'), true); return; }
     createProfile(name);
   };
+
+  $('#btn-import').onclick = openImportDialog;
+  $('#btn-import-cancel').onclick = () => $('#import-dialog').close();
+  $('#btn-import-ok').onclick = importProfile;
 
   $('#btn-settings').onclick = openSettings;
   $('#btn-settings-cancel').onclick = () => $('#settings-dialog').close();

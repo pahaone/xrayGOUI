@@ -81,6 +81,7 @@ aside {
   display: flex; justify-content: space-between; align-items: center;
   font-weight: 600; color: var(--muted); text-transform: uppercase; font-size: 12px;
 }
+.side-btns { display: flex; gap: 4px; }
 .profiles { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
 .profiles li {
   padding: 8px 10px;
@@ -211,6 +212,14 @@ dialog {
 dialog::backdrop { background: rgba(0,0,0,.55); }
 dialog h2 { margin: 0 0 14px; font-size: 17px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+#import-form { display: flex; flex-direction: column; gap: 10px; }
+#import-form h2 { margin-bottom: 0; }
+.import-link {
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-all;
+}
 .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
 
 .toast {

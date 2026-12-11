@@ -33,6 +33,7 @@ func (s *Server) Router() http.Handler {
 	mux.HandleFunc("PUT /api/settings", s.handlePutSettings)
 	mux.HandleFunc("GET /api/profiles", s.handleListProfiles)
 	mux.HandleFunc("POST /api/profiles", s.handleCreateProfile)
+	mux.HandleFunc("POST /api/profiles/import", s.handleImportProfile)
 	mux.HandleFunc("GET /api/profiles/{name}", s.handleGetProfile)
 	mux.HandleFunc("PUT /api/profiles/{name}", s.handleUpdateProfile)
 	mux.HandleFunc("DELETE /api/profiles/{name}", s.handleDeleteProfile)

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"strconv"
@@ -283,6 +284,50 @@ func (s *Server) handleConvertProfile(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeError(w, http.StatusBadRequest, "err.badOutbound")
 	}
+}
+
+// handleImportProfile creates a profile from an Xray share link pasted from
+// the clipboard (vless://, vmess://, trojan://, ss://). The body carries the
+// link and an optional profile name (taken from the link fragment when empty).
+// On a name collision a numeric suffix (-2, -3, ...) is appended.
+func (s *Server) handleImportProfile(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Link string `json:"link"`
+		Name string `json:"name"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	name, ob, err := config.ParseShareLink(body.Link)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "err.badShareLink", map[string]string{"msg": err.Error()})
+		return
+	}
+	if body.Name != "" {
+		name = body.Name
+	}
+	if name == "" {
+		writeError(w, http.StatusBadRequest, "err.emptyProfileName")
+		return
+	}
+	// Resolve a name collision with a numeric suffix, keeping room for it.
+	if len(name) > 56 {
+		name = name[:56]
+	}
+	for i := 2; s.store.ProfileExists(name); i++ {
+		name = fmt.Sprintf("%s-%d", name, i)
+	}
+	if key, args := checkOutbound(ob); key != "" {
+		writeError(w, http.StatusBadRequest, key, args)
+		return
+	}
+	p := &config.Profile{Name: name, Outbound: ob}
+	if err := s.store.SaveProfile(p); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, newProfileView(p))
 }
 
 // handleDeleteProfile deletes a profile.

@@ -34,7 +34,10 @@
     <aside>
       <div class="side-title">
         <span data-i18n="side.profiles">Профили</span>
-        <button id="btn-add" class="btn small" data-i18n-title="side.add.title">+</button>
+        <span class="side-btns">
+          <button id="btn-import" class="btn small" data-i18n-title="side.import.title">📋</button>
+          <button id="btn-add" class="btn small" data-i18n-title="side.add.title">+</button>
+        </span>
       </div>
       <ul id="profile-list" class="profiles"></ul>
       <div class="side-foot" id="mixed-info"></div>
@@ -133,6 +136,22 @@
       <div class="dialog-actions">
         <button type="button" id="btn-name-cancel" class="btn" data-i18n="nameDialog.cancel">Отмена</button>
         <button type="button" id="btn-name-ok" class="btn primary" data-i18n="nameDialog.create">Создать</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="import-dialog">
+    <form id="import-form" onsubmit="return false">
+      <h2 data-i18n="importDialog.title">Вставка конфигурации</h2>
+      <label><span data-i18n="importDialog.linkLabel">Ссылка конфигурации (vless://, vmess://, trojan://, ss://)</span>
+        <textarea id="import-link" class="import-link" rows="5" spellcheck="false" placeholder="vless://..." data-i18n-placeholder="importDialog.linkPlaceholder"></textarea>
+      </label>
+      <label><span data-i18n="importDialog.nameLabel">Имя профиля (необязательно — по умолчанию из ссылки)</span>
+        <input type="text" id="import-name" maxlength="64" placeholder="my-vpn">
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="btn-import-cancel" class="btn" data-i18n="importDialog.cancel">Отмена</button>
+        <button type="button" id="btn-import-ok" class="btn primary" data-i18n="importDialog.import">Импортировать</button>
       </div>
     </form>
   </dialog>

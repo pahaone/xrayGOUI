@@ -25,6 +25,7 @@ const I18N = {
 
       'side.profiles': 'Профили',
       'side.add.title': 'Создать профиль',
+      'side.import.title': 'Вставить конфигурацию из буфера обмена',
       'side.runningMark': 'Запущен',
 
       'editor.empty': 'Выберите профиль слева или создайте новый',
@@ -92,6 +93,7 @@ const I18N = {
       'toast.needAddress': 'Укажите адрес сервера',
       'toast.needPort': 'Укажите порт сервера',
       'toast.needProfileName': 'Введите имя профиля',
+      'toast.needLink': 'Вставьте ссылку конфигурации',
       'toast.needProfile': 'Сначала выберите профиль',
       'toast.xrayStarted': 'Xray запущен',
       'toast.xrayStopped': 'Xray остановлен',
@@ -133,11 +135,19 @@ const I18N = {
       'nameDialog.create': 'Создать',
       'nameDialog.cancel': 'Отмена',
 
+      'importDialog.title': 'Вставка конфигурации',
+      'importDialog.linkLabel': 'Ссылка конфигурации (vless://, vmess://, trojan://, ss://)',
+      'importDialog.linkPlaceholder': 'vless://... (можно вставить из буфера: Ctrl+V)',
+      'importDialog.nameLabel': 'Имя профиля (необязательно — по умолчанию из ссылки)',
+      'importDialog.import': 'Импортировать',
+      'importDialog.cancel': 'Отмена',
+
       'err.profileNotFound': 'профиль не найден',
       'err.portRange': 'mixed-порт должен быть от 1 до 65535',
       'err.logLevel': 'недопустимый уровень логирования (debug | info | warning | error | none)',
       'err.emptyProfileName': 'не задано имя профиля',
       'err.profileExists': 'профиль с таким именем уже существует',
+      'err.badShareLink': 'не удалось разобрать ссылку: {msg}',
       'err.cannotDeleteRunning': 'нельзя удалить профиль, который сейчас запущен',
       'err.badPort': 'порт сервера должен быть от 1 до 65535 (получено {port})',
       'err.badOutbound': 'некорректный outbound: ожидается JSON-объект',
@@ -167,6 +177,7 @@ const I18N = {
 
       'side.profiles': 'Profiles',
       'side.add.title': 'Create profile',
+      'side.import.title': 'Paste a configuration from the clipboard',
       'side.runningMark': 'Running',
 
       'editor.empty': 'Select a profile on the left or create a new one',
@@ -234,6 +245,7 @@ const I18N = {
       'toast.needAddress': 'Enter the server address',
       'toast.needPort': 'Enter the server port',
       'toast.needProfileName': 'Enter a profile name',
+      'toast.needLink': 'Paste a configuration link',
       'toast.needProfile': 'Select a profile first',
       'toast.xrayStarted': 'Xray started',
       'toast.xrayStopped': 'Xray stopped',
@@ -275,11 +287,19 @@ const I18N = {
       'nameDialog.create': 'Create',
       'nameDialog.cancel': 'Cancel',
 
+      'importDialog.title': 'Import configuration',
+      'importDialog.linkLabel': 'Configuration link (vless://, vmess://, trojan://, ss://)',
+      'importDialog.linkPlaceholder': 'vless://... (paste from clipboard: Ctrl+V)',
+      'importDialog.nameLabel': 'Profile name (optional — taken from the link by default)',
+      'importDialog.import': 'Import',
+      'importDialog.cancel': 'Cancel',
+
       'err.profileNotFound': 'profile not found',
       'err.portRange': 'mixed port must be between 1 and 65535',
       'err.logLevel': 'invalid log level (debug | info | warning | error | none)',
       'err.emptyProfileName': 'profile name is not set',
       'err.profileExists': 'a profile with this name already exists',
+      'err.badShareLink': 'failed to parse the link: {msg}',
       'err.cannotDeleteRunning': 'cannot delete a profile that is currently running',
       'err.badPort': 'server port must be between 1 and 65535 (got {port})',
       'err.badOutbound': 'invalid outbound: a JSON object is expected',
