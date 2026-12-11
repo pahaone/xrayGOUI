@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>xrayGOUI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">xray<span>GO</span>UI</div>
+    <div class="status-line">
+      <span id="status-dot" class="dot"></span>
+      <span id="status-text" data-i18n="status.loading">Загрузка…</span>
+    </div>
+    <div class="toolbar">
+      <button id="btn-start" class="btn primary" data-i18n="btn.start" data-i18n-title="btn.start.title">▶ Запустить</button>
+      <button id="btn-stop" class="btn danger" data-i18n="btn.stop" data-i18n-title="btn.stop.title">■ Стоп</button>
+      <button id="btn-restart" class="btn" data-i18n-title="btn.restart.title">⟳</button>
+      <span class="sep"></span>
+      <label class="switch" data-i18n-title="btn.sysproxy.title">
+        <input type="checkbox" id="sysproxy"> <span data-i18n="btn.sysproxy">Системный прокси</span>
+      </label>
+      <span class="sep"></span>
+      <select id="lang-select" class="btn" title="Language / Язык">
+        <option value="ru">RU</option>
+        <option value="en">EN</option>
+      </select>
+      <button id="btn-settings" class="btn" data-i18n-title="btn.settings.title">⚙</button>
+    </div>
+  </header>
+
+  <main>
+    <aside>
+      <div class="side-title">
+        <span data-i18n="side.profiles">Профили</span>
+        <button id="btn-add" class="btn small" data-i18n-title="side.add.title">+</button>
+      </div>
+      <ul id="profile-list" class="profiles"></ul>
+      <div class="side-foot" id="mixed-info"></div>
+    </aside>
+
+    <section id="editor">
+      <div id="editor-empty" class="empty" data-i18n="editor.empty">Выберите профиль слева или создайте новый</div>
+      <form id="profile-form" class="hidden" onsubmit="return false">
+        <div class="form-head">
+          <h2 id="form-title">Профиль</h2>
+          <div class="form-actions">
+            <button type="button" id="btn-test" class="btn" data-i18n="form.btnTest" data-i18n-title="form.btnTest.title">📡 Проверить соединение</button>
+            <button type="button" id="btn-save" class="btn primary" data-i18n="form.btnSave">Сохранить</button>
+            <button type="button" id="btn-delete" class="btn danger hidden" data-i18n="form.btnDelete">Удалить</button>
+          </div>
+        </div>
+        <div class="tabs" id="editor-tabs">
+          <button type="button" class="tab active" data-tab="form" data-i18n="form.tabForm">Форма</button>
+          <button type="button" class="tab" data-tab="json" data-i18n="form.tabJson">JSON</button>
+        </div>
+        <div id="json-block" class="hidden">
+          <div class="json-head">
+            <span class="hint" data-i18n="form.jsonHint">Сырой outbound-объект Xray: можно править любые поля (mux, alpn, headers…); поля, неизвестные форме, сохраняются.</span>
+            <button type="button" id="btn-json-format" class="btn small" data-i18n="form.btnFormat">Форматировать</button>
+          </div>
+          <textarea id="json-editor" class="json-editor" spellcheck="false"></textarea>
+        </div>
+        <div id="form-fields"></div>
+        <div id="test-result" class="test-result hidden"></div>
+      </form>
+    </section>
+  </main>
+
+  <section id="logs-section">
+    <div id="logs-resizer" class="logs-resizer" data-i18n-title="logs.resize" title="Потяните, чтобы изменить размер"></div>
+    <div class="logs-head">
+      <span class="logs-title" data-i18n="logs.title">Логи</span>
+      <label><input type="radio" name="logfile" value="error" checked> error.log</label>
+      <label><input type="radio" name="logfile" value="access"> access.log</label>
+      <label class="auto"><input type="checkbox" id="logs-auto" checked> <span data-i18n="logs.auto">автообновление</span></label>
+      <button id="btn-logs" class="btn small" data-i18n="logs.refresh">Обновить</button>
+    </div>
+    <pre id="logs" class="logs">(нет данных)</pre>
+  </section>
+
+  <dialog id="settings-dialog">
+    <form id="settings-form" onsubmit="return false">
+      <h2 data-i18n="settings.title">Настройки</h2>
+      <div class="grid2">
+        <label><span data-i18n="settings.mixedPort">Mixed-порт (HTTP + SOCKS)</span>
+          <input type="number" id="set-mixed-port" min="1" max="65535">
+        </label>
+        <label><span data-i18n="settings.mixedListen">Адрес прослушивания</span>
+          <input type="text" id="set-mixed-listen" placeholder="127.0.0.1">
+        </label>
+        <label><span data-i18n="settings.auth">Авторизация</span>
+          <select id="set-mixed-auth">
+            <option value="noauth" data-i18n="settings.authNo">Без пароля</option>
+            <option value="password" data-i18n="settings.authPass">Логин и пароль</option>
+          </select>
+        </label>
+        <label id="set-user-label" class="hidden"><span data-i18n="settings.login">Логин</span>
+          <input type="text" id="set-mixed-user">
+        </label>
+        <label id="set-pass-label" class="hidden"><span data-i18n="settings.password">Пароль</span>
+          <input type="text" id="set-mixed-pass">
+        </label>
+        <label class="checkbox"><input type="checkbox" id="set-mixed-udp"> <span data-i18n="settings.udp">Поддержка UDP</span></label>
+        <label><span data-i18n="settings.logLevel">Уровень логирования</span>
+          <select id="set-log-level">
+            <option value="debug">debug</option>
+            <option value="info">info</option>
+            <option value="warning">warning</option>
+            <option value="error">error</option>
+            <option value="none">none</option>
+          </select>
+        </label>
+        <label class="wide"><span data-i18n="settings.dns">DNS-серверы (через запятую)</span>
+          <input type="text" id="set-dns" placeholder="8.8.8.8, 1.1.1.1">
+        </label>
+      </div>
+      <p class="hint" data-i18n="settings.hint">При изменении настроек запущенный Xray будет перезапущен.</p>
+      <div class="dialog-actions">
+        <button type="button" id="btn-settings-cancel" class="btn" data-i18n="settings.cancel">Отмена</button>
+        <button type="button" id="btn-settings-save" class="btn primary" data-i18n="settings.save">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="name-dialog">
+    <form id="name-form" onsubmit="return false">
+      <h2 data-i18n="nameDialog.title">Новый профиль</h2>
+      <label><span data-i18n="nameDialog.nameLabel">Имя профиля (латиница, цифры, . _ -)</span>
+        <input type="text" id="new-profile-name" maxlength="64" placeholder="my-vpn">
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="btn-name-cancel" class="btn" data-i18n="nameDialog.cancel">Отмена</button>
+        <button type="button" id="btn-name-ok" class="btn primary" data-i18n="nameDialog.create">Создать</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

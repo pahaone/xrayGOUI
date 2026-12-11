@@ -1,0 +1,107 @@
+// xrayGOUI is a portable web interface for configuring and running Xray.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"time"
+
+	"xraygoui/internal/config"
+	"xraygoui/internal/runner"
+	"xraygoui/internal/server"
+)
+
+func main() {
+	var (
+		rootFlag  string
+		dataFlag  string
+		portFlag  int
+		noBrowser bool
+	)
+	flag.StringVar(&rootFlag, "root", "", "Корневая папка приложения (по умолчанию — папка исполняемого файла)")
+	flag.StringVar(&dataFlag, "data-dir", "", "Папка данных (по умолчанию <root>/data)")
+	flag.IntVar(&portFlag, "port", 0, "Порт веб-интерфейса (перекрывает settings.json)")
+	flag.BoolVar(&noBrowser, "no-browser", false, "Не открывать браузер автоматически")
+	flag.Parse()
+
+	root := rootFlag
+	if root == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			log.Fatalf("не удалось определить путь к исполняемому файлу: %v", err)
+		}
+		root = filepath.Dir(exe)
+	}
+	root, err := filepath.Abs(root)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	dataDir := dataFlag
+	if dataDir == "" {
+		dataDir = filepath.Join(root, "data")
+	}
+	store, err := config.NewStore(dataDir)
+	if err != nil {
+		log.Fatalf("не удалось создать папку данных: %v", err)
+	}
+	settings, err := store.LoadSettings()
+	if err != nil {
+		log.Fatalf("не удалось загрузить настройки: %v", err)
+	}
+	if portFlag > 0 {
+		if portFlag < 1 || portFlag > 65535 {
+			log.Fatalf("порт -port должен быть от 1 до 65535")
+		}
+		settings.WebPort = portFlag
+	}
+	if err := store.SaveSettings(settings); err != nil {
+		log.Fatalf("не удалось сохранить настройки: %v", err)
+	}
+
+	xrayExe := filepath.Join(root, "Xray", "xray.exe")
+	if runtime.GOOS != "windows" {
+		xrayExe = filepath.Join(root, "Xray", "xray")
+	}
+	if _, err := os.Stat(xrayExe); err != nil {
+		log.Fatalf("Xray не найден: %s", xrayExe)
+	}
+	webDir := filepath.Join(root, "web")
+	if _, err := os.Stat(filepath.Join(webDir, "index.html")); err != nil {
+		log.Fatalf("веб-интерфейс не найден: %s", webDir)
+	}
+
+	rn := runner.New(xrayExe)
+	srv := server.New(store, rn, xrayExe, webDir)
+
+	addr := fmt.Sprintf("127.0.0.1:%d", settings.WebPort)
+	url := fmt.Sprintf("http://%s/", addr)
+	if !noBrowser {
+		go func() {
+			time.Sleep(400 * time.Millisecond)
+			openBrowser(url)
+		}()
+	}
+	log.Printf("xrayGOUI: веб-интерфейс доступен по адресу %s", url)
+	log.Printf("xrayGOUI: данные хранятся в %s", dataDir)
+	log.Fatal(http.ListenAndServe(addr, srv.Router()))
+}
+
+func openBrowser(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	case "darwin":
+		cmd = exec.Command("open", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	_ = cmd.Start()
+}

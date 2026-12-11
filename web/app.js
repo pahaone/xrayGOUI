@@ -1,0 +1,657 @@
+'use strict';
+
+const $ = (sel) => document.querySelector(sel);
+
+const state = {
+  settings: null,
+  profiles: [],
+  current: null, // profile being edited: { name, outbound (raw), spec (form view) }
+  status: null,
+  editMode: 'form', // 'form' | 'json' — active editor tab
+  jsonDirty: false, // the JSON editor text has unsaved changes
+};
+
+const PROTOCOLS = {
+  direct: 'proto.direct',
+  vless: 'VLESS',
+  vmess: 'VMess',
+  trojan: 'Trojan',
+  shadowsocks: 'Shadowsocks',
+};
+
+const SS_METHODS = ['aes-256-gcm', 'aes-128-gcm', 'chacha20-poly1305', 'aes-256-cfb', 'rc4-md5'];
+const FINGERPRINTS = ['chrome', 'firefox', 'safari', 'edge', 'random'];
+
+async function api(path, opts) {
+  const res = await fetch('/api' + path, opts);
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  if (!res.ok) {
+    // The backend returns an error key; translate it (unknown keys pass through).
+    let msg = res.status + ' ' + res.statusText;
+    if (data && data.error) {
+      const args = { ...(data.errorArgs || {}) };
+      if (data.error === 'err.startFailed' && !args.msg) args.msg = I18N.t('err.unknown');
+      msg = I18N.t(data.error, args);
+    }
+    throw new Error(msg);
+  }
+  return data;
+}
+
+const postJSON = (path, body) =>
+  api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const putJSON = (path, body) =>
+  api(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+function toast(msg, isError = false) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.className = 'toast' + (isError ? ' error' : '');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add('hidden'), isError ? 8000 : 3000);
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+function fmtDuration(sec) {
+  if (sec < 60) return sec + ' ' + I18N.t('time.sec');
+  if (sec < 3600) return Math.floor(sec / 60) + ' ' + I18N.t('time.min');
+  return Math.floor(sec / 3600) + ' ' + I18N.t('time.hr') + ' ' +
+    Math.floor((sec % 3600) / 60) + ' ' + I18N.t('time.min');
+}
+
+// ---------- status ----------
+
+async function refreshStatus() {
+  let st;
+  try { st = await api('/status'); } catch { return; }
+  state.status = st;
+  const run = st.runner;
+  const dot = $('#status-dot');
+  const text = $('#status-text');
+  if (run.running) {
+    dot.className = 'dot running';
+    const up = Math.floor((Date.now() - new Date(run.startedAt).getTime()) / 1000);
+    text.textContent = I18N.t('status.running', { profile: run.profile, pid: run.pid, uptime: fmtDuration(up) });
+  } else {
+    dot.className = run.lastExit ? 'dot error' : 'dot';
+    text.textContent = run.lastExit ? I18N.t('status.exitedWithError') : I18N.t('status.stopped');
+  }
+  $('#mixed-info').textContent = I18N.t('status.mixedInfo', { listen: st.mixed.listen, port: st.mixed.port });
+  $('#sysproxy').checked = st.systemProxy.enabled;
+  $('#btn-start').disabled = run.running || !state.current;
+  $('#btn-stop').disabled = !run.running;
+  $('#btn-restart').disabled = !run.running;
+  renderProfiles();
+}
+
+// ---------- profiles ----------
+
+async function loadProfiles() {
+  state.profiles = await api('/profiles');
+  renderProfiles();
+}
+
+function renderProfiles() {
+  const ul = $('#profile-list');
+  ul.innerHTML = '';
+  for (const p of state.profiles) {
+    const li = document.createElement('li');
+    if (state.current && state.current.name === p.name) li.classList.add('active');
+    const running = state.status && state.status.runner.running &&
+      state.status.runner.profile === p.name;
+    const proto = p.protocol || 'direct';
+    li.innerHTML =
+      (running ? `<span class="running-mark" title="${escapeHtml(I18N.t('side.runningMark'))}">●&nbsp;</span>` : '') +
+      escapeHtml(p.name) +
+      `<span class="badge">${escapeHtml(I18N.t(PROTOCOLS[proto] ?? proto))}</span>`;
+    li.onclick = () => selectProfile(p.name);
+    ul.appendChild(li);
+  }
+}
+
+async function selectProfile(name) {
+  try {
+    state.current = await api('/profiles/' + encodeURIComponent(name));
+  } catch (e) { toast(e.message, true); return; }
+  state.editMode = 'form';
+  state.jsonDirty = false;
+  renderForm();
+  renderProfiles();
+  refreshStatus();
+}
+
+async function createProfile(name) {
+  try {
+    const created = await postJSON('/profiles', {
+      name,
+      spec: { protocol: 'vless', network: 'tcp', security: 'none' },
+    });
+    $('#name-dialog').close();
+    state.current = created;
+    state.editMode = 'form';
+    state.jsonDirty = false;
+    await loadProfiles();
+    renderForm();
+    refreshStatus();
+    toast(I18N.t('toast.profileCreated', { name }));
+  } catch (e) { toast(e.message, true); }
+}
+
+// checkExtraJson validates the xhttp extra JSON field before saving.
+function checkExtraJson() {
+  const o = state.current.spec;
+  if (!o.xhttpExtra) return true;
+  try { JSON.parse(o.xhttpExtra); return true; }
+  catch { toast(I18N.t('toast.badXhttpExtra'), true); return false; }
+}
+
+// buildSavePayload collects the active tab into a PUT body. Returns null when
+// the input is invalid (an error toast is shown in that case).
+function buildSavePayload() {
+  if (state.editMode === 'json') {
+    const text = $('#json-editor').value.trim();
+    let ob = null;
+    if (text) {
+      try { ob = JSON.parse(text); }
+      catch { toast(I18N.t('toast.badOutboundJson'), true); return null; }
+      if (typeof ob !== 'object' || Array.isArray(ob)) {
+        toast(I18N.t('toast.badOutboundJson'), true); return null;
+      }
+    }
+    // An empty editor means "direct": send {} instead of null.
+    return { outbound: ob ?? {} };
+  }
+  collectForm();
+  const o = state.current.spec;
+  if (o.protocol !== 'direct') {
+    if (!o.address) { toast(I18N.t('toast.needAddress'), true); return null; }
+    if (!o.port) { toast(I18N.t('toast.needPort'), true); return null; }
+  }
+  if (!checkExtraJson()) return null;
+  return { spec: o };
+}
+
+async function saveProfile() {
+  if (!state.current) return;
+  const body = buildSavePayload();
+  if (!body) return;
+  try {
+    state.current = await putJSON('/profiles/' + encodeURIComponent(state.current.name), body);
+    state.jsonDirty = false;
+    toast(I18N.t('toast.saved'));
+    await loadProfiles();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---------- editor tabs (form / raw JSON) ----------
+
+function setEditMode(mode) {
+  state.editMode = mode;
+  document.querySelectorAll('#editor-tabs .tab').forEach((b) =>
+    b.classList.toggle('active', b.dataset.tab === mode));
+  $('#form-fields').classList.toggle('hidden', mode !== 'form');
+  $('#json-block').classList.toggle('hidden', mode !== 'json');
+}
+
+// switchTab moves between the form and the JSON tab, converting the data via
+// the backend /profiles/convert endpoint so both tabs stay in sync.
+async function switchTab(mode) {
+  if (!state.current || mode === state.editMode) return;
+  if (mode === 'json') {
+    collectForm();
+    try {
+      const res = await postJSON('/profiles/convert', {
+        spec: state.current.spec,
+        base: state.current.outbound,
+      });
+      state.current.outbound = res.outbound ?? null;
+      $('#json-editor').value = state.current.outbound
+        ? JSON.stringify(state.current.outbound, null, 2) : '';
+      state.jsonDirty = false;
+      setEditMode('json');
+    } catch (e) { toast(e.message, true); }
+    return;
+  }
+  // json -> form
+  if (state.jsonDirty && !confirm(I18N.t('confirm.discardJson'))) return;
+  const text = $('#json-editor').value.trim();
+  let ob = null;
+  if (text) {
+    try { ob = JSON.parse(text); }
+    catch { toast(I18N.t('toast.badOutboundJson'), true); return; }
+    if (typeof ob !== 'object' || Array.isArray(ob)) {
+      toast(I18N.t('toast.badOutboundJson'), true); return;
+    }
+  }
+  try {
+    const res = await postJSON('/profiles/convert', { outbound: ob ?? {} });
+    state.current.spec = res.spec;
+    state.current.outbound = ob;
+    state.jsonDirty = false;
+    renderForm();
+    setEditMode('form');
+  } catch (e) { toast(e.message, true); }
+}
+
+// formatJson pretty-prints the JSON editor content.
+function formatJson() {
+  try {
+    const ob = JSON.parse($('#json-editor').value);
+    $('#json-editor').value = JSON.stringify(ob, null, 2);
+    state.jsonDirty = true;
+  } catch { toast(I18N.t('toast.badOutboundJson'), true); }
+}
+
+async function deleteProfile() {
+  if (!state.current) return;
+  if (!confirm(I18N.t('confirm.deleteProfile', { name: state.current.name }))) return;
+  try {
+    await api('/profiles/' + encodeURIComponent(state.current.name), { method: 'DELETE' });
+    state.current = null;
+    $('#profile-form').classList.add('hidden');
+    $('#editor-empty').classList.remove('hidden');
+    toast(I18N.t('toast.profileDeleted'));
+    await loadProfiles();
+    refreshStatus();
+  } catch (e) { toast(e.message, true); }
+}
+// ---------- profile form ----------
+
+function textField(key, label, attrs = '') {
+  const v = escapeHtml(state.current.spec[key] ?? '');
+  return `<label>${escapeHtml(label)}<input type="text" data-key="${key}" value="${v}" ${attrs}></label>`;
+}
+
+function numberField(key, label) {
+  const v = state.current.spec[key] ?? '';
+  return `<label>${escapeHtml(label)}<input type="number" data-key="${key}" value="${v}" min="1" max="65535"></label>`;
+}
+
+function textareaField(key, label) {
+  const v = escapeHtml(state.current.spec[key] ?? '');
+  return `<label>${escapeHtml(label)}<textarea data-key="${key}" rows="3" spellcheck="false">${v}</textarea></label>`;
+}
+
+function selectField(key, label, options) {
+  const cur = state.current.spec[key] ?? '';
+  const opts = options.map(([v, t]) =>
+    `<option value="${escapeHtml(v)}"${v === cur ? ' selected' : ''}>${escapeHtml(t)}</option>`).join('');
+  return `<label>${escapeHtml(label)}<select data-key="${key}">${opts}</select></label>`;
+}
+
+function renderForm() {
+  $('#editor-empty').classList.add('hidden');
+  $('#profile-form').classList.remove('hidden');
+  $('#form-title').textContent = I18N.t('form.title', { name: state.current.name });
+  $('#btn-delete').classList.remove('hidden');
+  $('#test-result').classList.add('hidden');
+
+  const protoOpts = Object.entries(PROTOCOLS)
+    .map(([v, k]) => `<option value="${v}">${escapeHtml(I18N.t(k))}</option>`).join('');
+
+  $('#form-fields').innerHTML = `
+    <fieldset>
+      <legend>${escapeHtml(I18N.t('legend.server'))}</legend>
+      <div class="grid2">
+        <label>${escapeHtml(I18N.t('field.protocol'))}<select id="f-protocol">${protoOpts}</select></label>
+        <div id="server-fields" class="grid2 wide"></div>
+      </div>
+    </fieldset>
+    <div id="transport-block">
+      <fieldset>
+        <legend>${escapeHtml(I18N.t('legend.transport'))}</legend>
+        <div class="grid2">
+          <label>${escapeHtml(I18N.t('field.network'))}<select id="f-network">
+            <option value="tcp">TCP</option>
+            <option value="ws">WebSocket</option>
+            <option value="grpc">gRPC</option>
+            <option value="xhttp">XHTTP</option>
+          </select></label>
+          <div id="net-fields" class="grid2 wide"></div>
+        </div>
+      </fieldset>
+    </div>
+    <div id="security-block">
+      <fieldset>
+        <legend>${escapeHtml(I18N.t('legend.security'))}</legend>
+        <div class="grid2">
+          <label>${escapeHtml(I18N.t('field.security'))}<select id="f-security">
+            <option value="none">${escapeHtml(I18N.t('sec.none'))}</option>
+            <option value="tls">${escapeHtml(I18N.t('sec.tls'))}</option>
+            <option value="reality">${escapeHtml(I18N.t('sec.reality'))}</option>
+          </select></label>
+          <div id="sec-fields" class="grid2 wide"></div>
+        </div>
+      </fieldset>
+    </div>`;
+
+  $('#f-protocol').value = state.current.spec.protocol || 'direct';
+  $('#f-network').value = state.current.spec.network || 'tcp';
+  $('#f-security').value = state.current.spec.security || 'none';
+  renderSubFields();
+
+  $('#f-protocol').onchange = renderSubFields;
+  $('#f-network').onchange = renderSubFields;
+  $('#f-security').onchange = renderSubFields;
+  setEditMode(state.editMode);
+}
+
+// collectForm saves the entered values into state.current.spec.
+function collectForm() {
+  if (!state.current) return;
+  const o = state.current.spec;
+  o.protocol = $('#f-protocol').value;
+  o.network = $('#f-network').value;
+  o.security = $('#f-security').value;
+  document.querySelectorAll('#form-fields [data-key]').forEach((el) => {
+    const k = el.dataset.key;
+    if (el.type === 'checkbox') o[k] = el.checked;
+    else if (el.type === 'number') o[k] = el.value ? Number(el.value) : 0;
+    else o[k] = el.value;
+  });
+}
+
+function renderSubFields() {
+  collectForm();
+  const proto = $('#f-protocol').value;
+  const net = $('#f-network').value;
+  const sec = $('#f-security').value;
+
+  const sf = [];
+  if (proto !== 'direct') {
+    sf.push(textField('address', I18N.t('field.address'), 'placeholder="example.com"'));
+    sf.push(numberField('port', I18N.t('field.port')));
+    if (proto === 'vless' || proto === 'vmess') sf.push(textField('id', I18N.t('field.userId')));
+    if (proto === 'vless') {
+      sf.push(selectField('flow', 'flow', [['', I18N.t('option.none')], ['xtls-rprx-vision', 'xtls-rprx-vision']]));
+    }
+    if (proto === 'trojan') sf.push(textField('password', I18N.t('field.password')));
+    if (proto === 'shadowsocks') {
+      sf.push(selectField('method', I18N.t('field.ssMethod'), SS_METHODS.map((m) => [m, m])));
+      sf.push(textField('password', I18N.t('field.ssPassword')));
+    }
+  }
+  $('#server-fields').innerHTML = sf.join('');
+
+  $('#transport-block').classList.toggle('hidden', proto === 'direct');
+  $('#security-block').classList.toggle('hidden', proto === 'direct');
+
+  const nf = [];
+  if (net === 'ws') {
+    nf.push(textField('wsPath', I18N.t('field.wsPath'), 'placeholder="/path"'));
+    nf.push(textField('wsHost', I18N.t('field.wsHost')));
+  }
+  if (net === 'grpc') nf.push(textField('grpcServiceName', I18N.t('field.grpcService')));
+  if (net === 'xhttp') {
+    nf.push(textField('xhttpPath', I18N.t('field.xhttpPath'), 'placeholder="/path"'));
+    nf.push(textField('xhttpHost', I18N.t('field.xhttpHost')));
+    nf.push(selectField('xhttpMode', I18N.t('field.xhttpMode'), [['', I18N.t('option.none')], ['auto', 'auto'], ['packet-up', 'packet-up'], ['stream-up', 'stream-up'], ['stream-one', 'stream-one']]));
+    nf.push(textareaField('xhttpExtra', I18N.t('field.xhttpExtra')));
+  }
+  $('#net-fields').innerHTML = nf.join('');
+
+  const fpOpts = [['', I18N.t('option.none')], ...FINGERPRINTS.map((f) => [f, f])];
+  const kf = [];
+  if (sec === 'tls') {
+    kf.push(textField('serverName', I18N.t('field.serverName')));
+    kf.push(selectField('fingerprint', I18N.t('field.fingerprint'), fpOpts));
+    const chk = state.current.spec.allowInsecure ? ' checked' : '';
+    kf.push(`<label class="checkbox"><input type="checkbox" data-key="allowInsecure"${chk}> ${escapeHtml(I18N.t('field.allowInsecure'))}</label>`);
+  }
+  if (sec === 'reality') {
+    kf.push(textField('serverName', I18N.t('field.serverNamesReality')));
+    kf.push(textField('publicKey', I18N.t('field.publicKey')));
+    kf.push(textField('shortId', I18N.t('field.shortId')));
+    kf.push(selectField('fingerprint', I18N.t('field.fingerprint'), fpOpts));
+  }
+  $('#sec-fields').innerHTML = kf.join('');
+}
+
+// ---------- connection testing ----------
+
+async function testConnection() {
+  if (!state.current) return;
+  const body = buildSavePayload();
+  if (!body) return;
+  const btn = $('#btn-test');
+  const box = $('#test-result');
+  btn.disabled = true;
+  box.classList.remove('hidden');
+  box.innerHTML = `<span class="muted">${escapeHtml(I18N.t('test.checking'))}</span>`;
+  try {
+    // We test the saved profile, so first save the current values.
+    state.current = await putJSON('/profiles/' + encodeURIComponent(state.current.name), body);
+    state.jsonDirty = false;
+    const res = await postJSON('/test/' + encodeURIComponent(state.current.name), {});
+    box.innerHTML = renderTestResult(res);
+  } catch (e) {
+    box.innerHTML = `<span class="bad">${escapeHtml(I18N.t('test.error', { msg: e.message }))}</span>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// translateTestStep localizes the step name/detail returned by the backend.
+function translateTestStep(step) {
+  let name = step.name;
+  if (step.key) name = I18N.t('test.step.' + step.key, step.args);
+  let detail = step.detail;
+  if (step.detailKey) detail = I18N.t('test.step.' + step.detailKey, step.detailArgs);
+  return { ...step, name, detail };
+}
+
+function testStepLine(rawStep) {
+  const step = translateTestStep(rawStep);
+  const mark = step.skipped ? '<span class="muted">—</span>'
+    : (step.ok ? '<span class="ok">✔</span>' : '<span class="bad">✘</span>');
+  const lat = (!step.skipped && step.latencyMs) ? ` <span class="muted">(${step.latencyMs} ${escapeHtml(I18N.t('test.ms'))})</span>` : '';
+  const detail = step.detail ? ` — <span class="muted">${escapeHtml(step.detail)}</span>` : '';
+  return `<div class="test-line">${mark} ${escapeHtml(step.name)}${lat}${detail}</div>`;
+}
+
+function renderTestResult(res) {
+  const head = res.success
+    ? `<div class="test-head ok">${escapeHtml(I18N.t('test.ok'))}</div>`
+    : `<div class="test-head bad">${escapeHtml(I18N.t('test.errors'))}</div>`;
+  return head + (res.steps ?? []).map(testStepLine).join('');
+}
+
+// ---------- start/stop ----------
+
+async function startSelected() {
+  if (!state.current) { toast(I18N.t('toast.needProfile'), true); return; }
+  try {
+    await postJSON('/start/' + encodeURIComponent(state.current.name), {});
+    toast(I18N.t('toast.xrayStarted'));
+  } catch (e) { toast(e.message, true); }
+  refreshStatus();
+}
+
+async function stopXray() {
+  try { await postJSON('/stop', {}); toast(I18N.t('toast.xrayStopped')); }
+  catch (e) { toast(e.message, true); }
+  refreshStatus();
+}
+
+async function restartXray() {
+  try { await postJSON('/restart', {}); toast(I18N.t('toast.xrayRestarted')); }
+  catch (e) { toast(e.message, true); }
+  refreshStatus();
+}
+
+async function toggleSystemProxy(enable) {
+  try {
+    const res = await postJSON('/systemproxy', { enable });
+    toast(enable ? I18N.t('toast.sysproxyOn', { server: res.server }) : I18N.t('toast.sysproxyOff'));
+  } catch (e) { toast(e.message, true); }
+  refreshStatus();
+}
+
+// ---------- settings ----------
+
+function openSettings() {
+  api('/settings').then((st) => {
+    state.settings = st;
+    $('#set-mixed-port').value = st.mixedPort;
+    $('#set-mixed-listen').value = st.mixedListen;
+    $('#set-mixed-auth').value = st.mixedAuth;
+    $('#set-mixed-user').value = st.mixedUser ?? '';
+    $('#set-mixed-pass').value = st.mixedPass ?? '';
+    $('#set-mixed-udp').checked = st.mixedUdp;
+    $('#set-log-level').value = st.logLevel ?? 'warning';
+    $('#set-dns').value = (st.dns ?? []).join(', ');
+    updateAuthVisibility();
+    $('#settings-dialog').showModal();
+  }).catch((e) => toast(e.message, true));
+}
+
+function updateAuthVisibility() {
+  const isPass = $('#set-mixed-auth').value === 'password';
+  $('#set-user-label').classList.toggle('hidden', !isPass);
+  $('#set-pass-label').classList.toggle('hidden', !isPass);
+}
+
+async function saveSettings() {
+  const dns = $('#set-dns').value.split(',').map((s) => s.trim()).filter(Boolean);
+  const body = {
+    mixedPort: Number($('#set-mixed-port').value),
+    mixedListen: $('#set-mixed-listen').value.trim() || '127.0.0.1',
+    mixedAuth: $('#set-mixed-auth').value,
+    mixedUser: $('#set-mixed-user').value.trim(),
+    mixedPass: $('#set-mixed-pass').value,
+    mixedUdp: $('#set-mixed-udp').checked,
+    logLevel: $('#set-log-level').value,
+    dns,
+  };
+  try {
+    await putJSON('/settings', body);
+    $('#settings-dialog').close();
+    toast(I18N.t('toast.settingsSaved'));
+    refreshStatus();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---------- logs ----------
+
+// initLogsResizer enables dragging the top edge of the logs section to resize it.
+// The chosen height is persisted in localStorage('logsHeight').
+function initLogsResizer() {
+  const section = $('#logs-section');
+  const handle = $('#logs-resizer');
+  const MIN_H = 90;
+
+  const maxH = () => Math.max(MIN_H, Math.round(window.innerHeight * 0.9));
+
+  // Restore a previously saved height, clamped to the allowed range.
+  const saved = parseInt(localStorage.getItem('logsHeight'), 10);
+  if (!isNaN(saved)) section.style.height = Math.min(Math.max(saved, MIN_H), maxH()) + 'px';
+
+  window.addEventListener('resize', () => {
+    const h = parseInt(section.style.height, 10);
+    if (h > maxH()) section.style.height = maxH() + 'px';
+  });
+
+  handle.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = section.getBoundingClientRect().height;
+    document.body.classList.add('resizing-logs');
+
+    const onMove = (ev) => {
+      const h = Math.min(Math.max(startH + (startY - ev.clientY), MIN_H), maxH());
+      section.style.height = h + 'px';
+    };
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.body.classList.remove('resizing-logs');
+      localStorage.setItem('logsHeight', parseInt(section.style.height, 10));
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  });
+}
+
+async function refreshLogs() {
+  const target = document.querySelector('input[name="logfile"]:checked').value;
+  const profile = (state.status && state.status.runner.running && state.status.runner.profile) ||
+    (state.current && state.current.name) || '';
+  const el = $('#logs');
+  if (!profile) { el.textContent = I18N.t('logs.noProfile'); return; }
+  try {
+    const res = await api(`/logs?target=${target}&tail=300&profile=${encodeURIComponent(profile)}`);
+    el.textContent = res.text || I18N.t('logs.empty');
+    el.scrollTop = el.scrollHeight;
+  } catch (e) { el.textContent = I18N.t('logs.error', { msg: e.message }); }
+}
+
+// ---------- language ----------
+
+// onLangChange re-renders all dynamic parts of the UI in the new language.
+function onLangChange(lang) {
+  I18N.setLang(lang);
+  $('#lang-select').value = I18N.lang;
+  renderProfiles();
+  if (state.current && !$('#profile-form').classList.contains('hidden')) {
+    // Preserve unsaved input values before rebuilding the form.
+    if (state.editMode === 'form') collectForm();
+    renderForm();
+  }
+  refreshStatus();
+  refreshLogs();
+}
+
+// ---------- initialization ----------
+
+function init() {
+  $('#btn-start').onclick = startSelected;
+  $('#btn-stop').onclick = stopXray;
+  $('#btn-restart').onclick = restartXray;
+  $('#sysproxy').onchange = (e) => toggleSystemProxy(e.target.checked);
+  $('#btn-save').onclick = saveProfile;
+  $('#btn-delete').onclick = deleteProfile;
+  $('#btn-test').onclick = testConnection;
+
+  document.querySelectorAll('#editor-tabs .tab').forEach((b) => {
+    b.onclick = () => switchTab(b.dataset.tab);
+  });
+  $('#btn-json-format').onclick = formatJson;
+  $('#json-editor').addEventListener('input', () => { state.jsonDirty = true; });
+
+  $('#btn-add').onclick = () => { $('#new-profile-name').value = ''; $('#name-dialog').showModal(); };
+  $('#btn-name-cancel').onclick = () => $('#name-dialog').close();
+  $('#btn-name-ok').onclick = () => {
+    const name = $('#new-profile-name').value.trim();
+    if (!name) { toast(I18N.t('toast.needProfileName'), true); return; }
+    createProfile(name);
+  };
+
+  $('#btn-settings').onclick = openSettings;
+  $('#btn-settings-cancel').onclick = () => $('#settings-dialog').close();
+  $('#btn-settings-save').onclick = saveSettings;
+  $('#set-mixed-auth').onchange = updateAuthVisibility;
+
+  $('#btn-logs').onclick = refreshLogs;
+  document.querySelectorAll('input[name="logfile"]').forEach((r) => { r.onchange = refreshLogs; });
+  initLogsResizer();
+
+  $('#lang-select').value = I18N.lang;
+  $('#lang-select').onchange = (e) => onLangChange(e.target.value);
+  document.documentElement.lang = I18N.lang;
+  I18N.apply();
+
+  loadProfiles().catch((e) => toast(e.message, true));
+  refreshStatus();
+  refreshLogs();
+  setInterval(refreshStatus, 2000);
+  setInterval(() => { if ($('#logs-auto').checked) refreshLogs(); }, 3000);
+}
+
+document.addEventListener('DOMContentLoaded', init);

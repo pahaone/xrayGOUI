@@ -1,0 +1,71 @@
+# xrayGOUI
+
+*Read this in other languages: [Русский](README_RU.md)*
+
+A portable web interface for configuring and running [Xray](https://xtls.github.io/en/) as a client-side proxy.
+
+- **Backend**: Go (standard library only, plus `golang.org/x/sys` for the Windows registry).
+- **Frontend**: plain HTML/CSS/JS in the `web\` folder — served as-is, editable on the fly without rebuilding.
+- **Portable**: all data is stored in the `data\` folder next to the executable. Nothing is written to `%APPDATA%`.
+- **Mixed port**: Xray runs with a socks-inbound that accepts both HTTP and SOCKS proxies on a single port (default `127.0.0.1:10808`).
+
+## Structure
+
+```
+xrayGOUI\
+├── xraygoui.exe        — the GUI (web server)
+├── Xray\               — Xray binary + geoip.dat / geosite.dat
+├── web\                — frontend (index.html, app.js, style.css)
+├── data\               — application data (created automatically)
+│   ├── settings.json   — global settings (mixed port, DNS, auth)
+│   └── profiles\<name> — profiles: profile.json, config.json, access.log, error.log
+├── cmd\xraygoui\       — entry point
+└── internal\
+    ├── config\         — storage + Xray config generation
+    ├── runner\         — starting/stopping the Xray process
+    ├── proxy\          — OS system proxy (Windows: HKCU registry)
+    ├── tester\         — connection test (DNS, TCP, TLS, proxy)
+    └── server\         — HTTP server and REST API
+```
+
+## Running
+
+```
+xraygoui.exe                 — start and open the browser
+xraygoui.exe -no-browser     — start without opening the browser
+xraygoui.exe -port 9000      — change the web interface port
+xraygoui.exe -root <folder>  — application root (defaults to the .exe folder)
+xraygoui.exe -data-dir <folder> — data folder (defaults to <root>\data)
+```
+
+Web interface: http://127.0.0.1:8899
+
+## Stopping
+
+Run `stop.cmd` (or `stop.ps1`) in the project root — the script first stops Xray
+gracefully (via the web interface API, force-killing it if that fails),
+then terminates xrayGOUI.
+
+## Building from source
+
+```
+go build -o xraygoui.exe ./cmd/xraygoui
+```
+
+## REST API (brief)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/status` | Xray status, mixed port, system proxy |
+| GET/PUT | `/api/settings` | global settings |
+| GET/POST | `/api/profiles` | list / create profiles |
+| GET/PUT/DELETE | `/api/profiles/{name}` | read / update / delete |
+| POST | `/api/start/{name}` | start Xray with a profile |
+| POST | `/api/stop`, `/api/restart` | stop / restart |
+| POST | `/api/test/{name}` | test a profile's connection (DNS, TCP, TLS, proxy) |
+| GET | `/api/logs?target=error\|access&profile=...&tail=N` | log tail |
+| GET/POST | `/api/systemproxy` | system proxy state / toggle |
+
+## Supported outbound protocols
+
+VLESS (including the `xtls-rprx-vision` flow, REALITY, TLS), VMess, Trojan, Shadowsocks, plus a "direct" mode (freedom). Transports: TCP, WebSocket, gRPC, XHTTP.

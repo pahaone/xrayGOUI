@@ -1,0 +1,137 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"strconv"
+	"time"
+)
+
+// handleStart launches Xray with the given profile.
+func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	p, err := s.store.GetProfile(name)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "err.profileNotFound")
+		return
+	}
+	// Regenerate config.json to apply the current settings.
+	if err := s.store.SaveProfile(p); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	cfgPath := s.store.ProfileConfigPath(name)
+	if err := s.runner.Start(name, cfgPath); err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	// Give the process a moment: with a configuration error Xray
+	// exits immediately (there is no `xray test` command in recent versions).
+	time.Sleep(600 * time.Millisecond)
+	if st := s.runner.Status(); !st.Running {
+		msg := st.LastExit
+		if text, err := tailFile(filepath.Join(s.store.ProfileDir(name), "error.log"), 64*1024, 20); err == nil && text != "" {
+			msg += "\n" + text
+		}
+		// An empty msg is replaced with the "err.unknown" text on the frontend.
+		writeError(w, http.StatusBadRequest, "err.startFailed", map[string]string{"msg": msg})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "started", "profile": name})
+}
+
+// handleStop stops Xray.
+func (s *Server) handleStop(w http.ResponseWriter, _ *http.Request) {
+	if err := s.runner.Stop(); err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "stopped"})
+}
+
+// handleRestart restarts the current profile.
+func (s *Server) handleRestart(w http.ResponseWriter, _ *http.Request) {
+	name := s.runner.CurrentProfile()
+	if name == "" {
+		writeError(w, http.StatusConflict, "err.noRunningProfile")
+		return
+	}
+	_ = s.runner.Stop()
+	time.Sleep(300 * time.Millisecond)
+	// Regenerate config.json so the current settings are applied.
+	_ = s.store.RegenerateConfigs()
+	if err := s.runner.Start(name, s.store.ProfileConfigPath(name)); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "restarted", "profile": name})
+}
+
+// handleLogs returns the tail of the profile log file.
+func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	target := q.Get("target")
+	if target != "error" && target != "access" {
+		target = "error"
+	}
+	profile := q.Get("profile")
+	if profile == "" {
+		profile = s.runner.CurrentProfile()
+	}
+	if profile == "" {
+		writeJSON(w, http.StatusOK, map[string]string{"text": ""})
+		return
+	}
+	tail := 200
+	if v, err := strconv.Atoi(q.Get("tail")); err == nil && v > 0 {
+		tail = v
+		if tail > 5000 {
+			tail = 5000
+		}
+	}
+	path := filepath.Join(s.store.ProfileDir(profile), target+".log")
+	text, err := tailFile(path, 256*1024, tail)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"text": text})
+}
+
+// handleGetProxy returns the system proxy state.
+func (s *Server) handleGetProxy(w http.ResponseWriter, _ *http.Request) {
+	enabled, server, err := s.proxy.State()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": enabled, "server": server})
+}
+
+// handleSetProxy enables/disables the system proxy pointing to the mixed port.
+func (s *Server) handleSetProxy(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Enable bool `json:"enable"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	st, err := s.store.LoadSettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	server := fmt.Sprintf("%s:%d", st.MixedListen, st.MixedPort)
+	if body.Enable {
+		err = s.proxy.Enable(server)
+	} else {
+		err = s.proxy.Disable()
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": body.Enable, "server": server})
+}

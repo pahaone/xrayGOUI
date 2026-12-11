@@ -1,0 +1,17 @@
+# Compiled binaries
+*.exe
+
+# Xray binary distribution files (download separately from https://github.com/XTLS/Xray-core/releases)
+Xray/*
+!Xray/xray_no_window.cmd
+!Xray/xray_no_window.ps1
+!Xray/xray_no_window.vbs
+!Xray/LICENSE
+!Xray/LICENSE-Wintun
+!Xray/README.md
+
+# Application runtime data (settings, profiles, logs)
+data/
+
+# Misc
+testConnect.txt

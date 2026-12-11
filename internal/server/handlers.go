@@ -1,0 +1,304 @@
+package server
+
+import (
+	"net/http"
+	"os"
+	"strconv"
+
+	"xraygoui/internal/config"
+)
+
+// handleStatus returns the overall application status.
+func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
+	st, err := s.store.LoadSettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	enabled, server, _ := s.proxy.State()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"runner": s.runner.Status(),
+		"mixed": map[string]any{
+			"listen": st.MixedListen,
+			"port":   st.MixedPort,
+		},
+		"webPort": st.WebPort,
+		"systemProxy": map[string]any{
+			"enabled": enabled,
+			"server":  server,
+		},
+		"dataDir": s.store.DataDir(),
+	})
+}
+
+// handleGetSettings returns the settings.
+func (s *Server) handleGetSettings(w http.ResponseWriter, _ *http.Request) {
+	st, err := s.store.LoadSettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+// settingsPayload is the body of a settings update request.
+type settingsPayload struct {
+	MixedPort   int      `json:"mixedPort"`
+	MixedListen string   `json:"mixedListen"`
+	MixedAuth   string   `json:"mixedAuth"`
+	MixedUser   string   `json:"mixedUser"`
+	MixedPass   string   `json:"mixedPass"`
+	MixedUDP    bool     `json:"mixedUdp"`
+	LogLevel    string   `json:"logLevel"`
+	DNS         []string `json:"dns"`
+}
+
+// handlePutSettings saves the settings; restarts Xray if it is running.
+func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
+	var st settingsPayload
+	if err := decodeJSON(r, &st); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	cur, err := s.store.LoadSettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if st.MixedPort < 1 || st.MixedPort > 65535 {
+		writeError(w, http.StatusBadRequest, "err.portRange")
+		return
+	}
+	if st.MixedListen == "" {
+		st.MixedListen = "127.0.0.1"
+	}
+	if st.MixedAuth != "password" {
+		st.MixedAuth = "noauth"
+	}
+	switch st.LogLevel {
+	case "":
+		st.LogLevel = cur.LogLevel
+	case "debug", "info", "warning", "error", "none":
+	default:
+		writeError(w, http.StatusBadRequest, "err.logLevel")
+		return
+	}
+	if len(st.DNS) == 0 {
+		st.DNS = cur.DNS
+	}
+	full := config.Settings{
+		WebPort:     cur.WebPort, // the web interface port is changed only via the -port flag
+		MixedPort:   st.MixedPort,
+		MixedListen: st.MixedListen,
+		MixedAuth:   st.MixedAuth,
+		MixedUser:   st.MixedUser,
+		MixedPass:   st.MixedPass,
+		MixedUDP:    st.MixedUDP,
+		LogLevel:    st.LogLevel,
+		DNS:         st.DNS,
+	}
+	if err := s.store.SaveSettings(&full); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	// Rewrite the profiles' config.json so that the new shared settings
+	// (log level, mixed port, DNS) are applied on the restart.
+	_ = s.store.RegenerateConfigs()
+	s.restartIfRunning(s.runner.CurrentProfile())
+	writeJSON(w, http.StatusOK, full)
+}
+
+// handleListProfiles lists the profiles.
+func (s *Server) handleListProfiles(w http.ResponseWriter, _ *http.Request) {
+	list, err := s.store.ListProfiles()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	items := make([]map[string]any, 0, len(list))
+	for _, p := range list {
+		items = append(items, map[string]any{
+			"name":     p.Name,
+			"protocol": config.OutboundProtocol(p.Outbound),
+		})
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+// profileView is the API representation of a profile: the raw Xray outbound
+// (for the JSON editor) plus the flat spec view (for the form).
+type profileView struct {
+	Name     string              `json:"name"`
+	Outbound map[string]any      `json:"outbound"`
+	Spec     config.OutboundSpec `json:"spec"`
+}
+
+func newProfileView(p *config.Profile) profileView {
+	return profileView{
+		Name:     p.Name,
+		Outbound: p.Outbound,
+		Spec:     config.SpecFromXray(p.Outbound),
+	}
+}
+
+// handleGetProfile returns a single profile.
+func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
+	p, err := s.store.GetProfile(r.PathValue("name"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			writeError(w, http.StatusNotFound, "err.profileNotFound")
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, newProfileView(p))
+}
+
+// checkOutbound validates a raw outbound object; it returns an i18n error key
+// (empty when valid) and the placeholder values for that key.
+func checkOutbound(o map[string]any) (string, map[string]string) {
+	if port, ok := config.OutboundPort(o); ok && (port < 1 || port > 65535) {
+		return "err.badPort", map[string]string{"port": strconv.Itoa(port)}
+	}
+	return "", nil
+}
+
+// handleCreateProfile creates a profile. The body may carry either the raw
+// outbound ("outbound") or the flat form spec ("spec").
+func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name     string               `json:"name"`
+		Outbound map[string]any       `json:"outbound"`
+		Spec     *config.OutboundSpec `json:"spec"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if body.Name == "" {
+		writeError(w, http.StatusBadRequest, "err.emptyProfileName")
+		return
+	}
+	if s.store.ProfileExists(body.Name) {
+		writeError(w, http.StatusConflict, "err.profileExists")
+		return
+	}
+	ob := body.Outbound
+	if ob == nil && body.Spec != nil {
+		ob = config.XrayFromSpec(*body.Spec)
+	}
+	if key, args := checkOutbound(ob); key != "" {
+		writeError(w, http.StatusBadRequest, key, args)
+		return
+	}
+	p := &config.Profile{Name: body.Name, Outbound: ob}
+	if err := s.store.SaveProfile(p); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, newProfileView(p))
+}
+
+// handleUpdateProfile updates a profile; restarts it if this very profile is
+// running. The body carries either the raw outbound ("outbound", full
+// replacement — from the JSON tab) or the flat form spec ("spec", merged into
+// the stored raw outbound so that raw-only fields survive — from the form).
+func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	var body struct {
+		Outbound map[string]any       `json:"outbound"`
+		Spec     *config.OutboundSpec `json:"spec"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !s.store.ProfileExists(name) {
+		writeError(w, http.StatusNotFound, "профиль не найден")
+		return
+	}
+	var ob map[string]any
+	switch {
+	case body.Spec != nil:
+		newOb := config.XrayFromSpec(*body.Spec)
+		cur, err := s.store.GetProfile(name)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		switch {
+		case newOb == nil:
+			ob = nil // direct: drop the server completely
+		case cur.Outbound != nil &&
+			config.OutboundProtocol(cur.Outbound) == config.OutboundProtocol(newOb):
+			// Keep the fields the form does not model (mux, alpn, ...).
+			ob = config.MergeOutbound(newOb, cur.Outbound)
+		default:
+			ob = newOb
+		}
+	case body.Outbound != nil:
+		ob = body.Outbound
+	default:
+		writeError(w, http.StatusBadRequest, "err.badOutbound")
+		return
+	}
+	if key, args := checkOutbound(ob); key != "" {
+		writeError(w, http.StatusBadRequest, key, args)
+		return
+	}
+	p := &config.Profile{Name: name, Outbound: ob}
+	if err := s.store.SaveProfile(p); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.restartIfRunning(name)
+	writeJSON(w, http.StatusOK, newProfileView(p))
+}
+
+// handleConvertProfile converts between the flat form spec and the raw Xray
+// outbound without saving anything (dry run for the web UI tabs). Body:
+// {"spec": {...}} → {"outbound": ...} (with optional "base" to merge into),
+// {"outbound": {...}} → {"spec": {...}}.
+func (s *Server) handleConvertProfile(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Spec     *config.OutboundSpec `json:"spec"`
+		Outbound map[string]any       `json:"outbound"`
+		Base     map[string]any       `json:"base"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	switch {
+	case body.Spec != nil:
+		ob := config.XrayFromSpec(*body.Spec)
+		if ob != nil && body.Base != nil {
+			// Form values win; the stored raw adds fields the form lacks.
+			ob = config.MergeOutbound(ob, body.Base)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"outbound": ob})
+	case body.Outbound != nil:
+		writeJSON(w, http.StatusOK, map[string]any{"spec": config.SpecFromXray(body.Outbound)})
+	default:
+		writeError(w, http.StatusBadRequest, "err.badOutbound")
+	}
+}
+
+// handleDeleteProfile deletes a profile.
+func (s *Server) handleDeleteProfile(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if s.runner.CurrentProfile() == name {
+		writeError(w, http.StatusConflict, "err.cannotDeleteRunning")
+		return
+	}
+	if !s.store.ProfileExists(name) {
+		writeError(w, http.StatusNotFound, "профиль не найден")
+		return
+	}
+	if err := s.store.DeleteProfile(name); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}

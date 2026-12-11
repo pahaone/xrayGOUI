@@ -1,0 +1,77 @@
+// Package server implements the web interface HTTP server and the REST API.
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"xraygoui/internal/config"
+	"xraygoui/internal/proxy"
+	"xraygoui/internal/runner"
+)
+
+// Server is the application HTTP server.
+type Server struct {
+	store  *config.Store
+	runner *runner.Runner
+	exe    string
+	webDir string
+	proxy  proxy.Controller
+}
+
+// New creates the server.
+func New(store *config.Store, rn *runner.Runner, exe, webDir string) *Server {
+	return &Server{store: store, runner: rn, exe: exe, webDir: webDir, proxy: proxy.NewController()}
+}
+
+// Router returns an http.Handler with all routes.
+func (s *Server) Router() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/status", s.handleStatus)
+	mux.HandleFunc("GET /api/settings", s.handleGetSettings)
+	mux.HandleFunc("PUT /api/settings", s.handlePutSettings)
+	mux.HandleFunc("GET /api/profiles", s.handleListProfiles)
+	mux.HandleFunc("POST /api/profiles", s.handleCreateProfile)
+	mux.HandleFunc("GET /api/profiles/{name}", s.handleGetProfile)
+	mux.HandleFunc("PUT /api/profiles/{name}", s.handleUpdateProfile)
+	mux.HandleFunc("DELETE /api/profiles/{name}", s.handleDeleteProfile)
+	mux.HandleFunc("POST /api/profiles/convert", s.handleConvertProfile)
+	mux.HandleFunc("POST /api/start/{name}", s.handleStart)
+	mux.HandleFunc("POST /api/stop", s.handleStop)
+	mux.HandleFunc("POST /api/restart", s.handleRestart)
+	mux.HandleFunc("POST /api/test/{name}", s.handleTestConnection)
+	mux.HandleFunc("GET /api/logs", s.handleLogs)
+	mux.HandleFunc("GET /api/systemproxy", s.handleGetProxy)
+	mux.HandleFunc("POST /api/systemproxy", s.handleSetProxy)
+	mux.Handle("/", http.FileServer(http.Dir(s.webDir)))
+	return mux
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// writeError writes an error response. key is either an i18n key for the web
+// UI (e.g. "err.profileNotFound") or a raw message; the frontend translates
+// known keys and displays unknown ones as-is. args holds placeholder values
+// for the key (optional).
+func writeError(w http.ResponseWriter, code int, key string, args ...map[string]string) {
+	resp := map[string]any{"error": key}
+	if len(args) > 0 && args[0] != nil {
+		resp["errorArgs"] = args[0]
+	}
+	writeJSON(w, code, resp)
+}
+
+// restartIfRunning restarts Xray if the given profile is currently running.
+func (s *Server) restartIfRunning(name string) {
+	if s.runner.CurrentProfile() != name {
+		return
+	}
+	_ = s.runner.Stop()
+	time.Sleep(300 * time.Millisecond)
+	_ = s.runner.Start(name, s.store.ProfileConfigPath(name))
+}

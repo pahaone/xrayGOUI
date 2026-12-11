@@ -1,0 +1,311 @@
+// Package config implements portable application data storage
+// (the data folder next to the executable) and Xray configuration generation.
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sync"
+)
+
+var nameRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// Settings holds the common application settings, stored in data/settings.json.
+type Settings struct {
+	WebPort     int      `json:"webPort"`
+	MixedPort   int      `json:"mixedPort"`
+	MixedListen string   `json:"mixedListen"`
+	MixedAuth   string   `json:"mixedAuth"` // noauth | password
+	MixedUser   string   `json:"mixedUser,omitempty"`
+	MixedPass   string   `json:"mixedPass,omitempty"`
+	MixedUDP    bool     `json:"mixedUdp"`
+	LogLevel    string   `json:"logLevel"` // debug | info | warning | error | none
+	DNS         []string `json:"dns,omitempty"`
+}
+
+// DefaultSettings returns the default settings.
+func DefaultSettings() *Settings {
+	return &Settings{
+		WebPort:     8899,
+		MixedPort:   10808,
+		MixedListen: "127.0.0.1",
+		MixedAuth:   "noauth",
+		MixedUDP:    true,
+		LogLevel:    "warning",
+		DNS:         []string{"8.8.8.8", "1.1.1.1"},
+	}
+}
+
+// logLevels lists the valid Xray log levels.
+var logLevels = []string{"debug", "info", "warning", "error", "none"}
+
+// NormalizeLogLevel returns the level if it is valid, otherwise the default.
+func NormalizeLogLevel(level string) string {
+	for _, l := range logLevels {
+		if level == l {
+			return level
+		}
+	}
+	return DefaultSettings().LogLevel
+}
+
+// OutboundSpec describes an outbound server in a profile.
+type OutboundSpec struct {
+	Protocol string `json:"protocol"` // direct | vless | vmess | trojan | shadowsocks
+	Address  string `json:"address,omitempty"`
+	Port     int    `json:"port,omitempty"`
+	// VLESS / VMess
+	ID   string `json:"id,omitempty"`
+	Flow string `json:"flow,omitempty"`
+	// Trojan
+	Password string `json:"password,omitempty"`
+	// Shadowsocks
+	Method string `json:"method,omitempty"`
+	// Transport
+	Network         string `json:"network,omitempty"` // tcp | ws | grpc | xhttp
+	WsPath          string `json:"wsPath,omitempty"`
+	WsHost          string `json:"wsHost,omitempty"`
+	GrpcServiceName string `json:"grpcServiceName,omitempty"`
+	XhttpPath       string `json:"xhttpPath,omitempty"`
+	XhttpHost       string `json:"xhttpHost,omitempty"`
+	XhttpMode       string `json:"xhttpMode,omitempty"`  // auto | packet-up | stream-up | stream-one
+	XhttpExtra      string `json:"xhttpExtra,omitempty"` // raw JSON, merged into xhttpSettings.extra
+	// Security
+	Security      string `json:"security,omitempty"` // none | tls | reality
+	ServerName    string `json:"serverName,omitempty"`
+	Fingerprint   string `json:"fingerprint,omitempty"`
+	PublicKey     string `json:"publicKey,omitempty"`
+	ShortID       string `json:"shortId,omitempty"`
+	AllowInsecure bool   `json:"allowInsecure,omitempty"`
+}
+
+// Profile is a named set of Xray settings. Outbound holds the raw Xray
+// outbound object (tag/protocol/settings/streamSettings/...); a nil map
+// means the "direct" protocol (no server).
+type Profile struct {
+	Name     string         `json:"name"`
+	Outbound map[string]any `json:"outbound"`
+}
+
+// Store is the application data storage in the data folder.
+type Store struct {
+	dataDir string
+	mu      sync.Mutex
+}
+
+// NewStore creates the store and, if needed, the data folders.
+func NewStore(dataDir string) (*Store, error) {
+	if err := os.MkdirAll(filepath.Join(dataDir, "profiles"), 0o755); err != nil {
+		return nil, err
+	}
+	return &Store{dataDir: dataDir}, nil
+}
+
+// DataDir returns the path to the data folder.
+func (s *Store) DataDir() string { return s.dataDir }
+
+func (s *Store) settingsPath() string { return filepath.Join(s.dataDir, "settings.json") }
+
+func (s *Store) profilesDir() string           { return filepath.Join(s.dataDir, "profiles") }
+func (s *Store) ProfileDir(name string) string { return filepath.Join(s.profilesDir(), name) }
+
+// ProfileConfigPath returns the path to the profile's generated config.json.
+func (s *Store) ProfileConfigPath(name string) string {
+	return filepath.Join(s.ProfileDir(name), "config.json")
+}
+
+// LoadSettings reads the settings or creates the file with default values.
+func (s *Store) LoadSettings() (*Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.readSettings()
+}
+
+func (s *Store) readSettings() (*Settings, error) {
+	data, err := os.ReadFile(s.settingsPath())
+	if errors.Is(err, os.ErrNotExist) {
+		st := DefaultSettings()
+		if err := writeJSON(s.settingsPath(), st); err != nil {
+			return nil, err
+		}
+		return st, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var st Settings
+	if err := json.Unmarshal(data, &st); err != nil {
+		return nil, fmt.Errorf("некорректный settings.json: %w", err)
+	}
+	def := DefaultSettings()
+	if st.WebPort <= 0 || st.WebPort > 65535 {
+		st.WebPort = def.WebPort
+	}
+	if st.MixedPort <= 0 || st.MixedPort > 65535 {
+		st.MixedPort = def.MixedPort
+	}
+	if st.MixedListen == "" {
+		st.MixedListen = def.MixedListen
+	}
+	if st.MixedAuth != "password" {
+		st.MixedAuth = "noauth"
+	}
+	st.LogLevel = NormalizeLogLevel(st.LogLevel)
+	if len(st.DNS) == 0 {
+		st.DNS = def.DNS
+	}
+	return &st, nil
+}
+
+// SaveSettings saves the settings.
+func (s *Store) SaveSettings(st *Settings) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return writeJSON(s.settingsPath(), st)
+}
+
+func validateName(name string) error {
+	if !nameRe.MatchString(name) || name == "." || name == ".." {
+		return fmt.Errorf("недопустимое имя профиля %q (разрешены латиница, цифры, . _ -, до 64 символов)", name)
+	}
+	return nil
+}
+
+// ListProfiles returns all saved profiles.
+func (s *Store) ListProfiles() ([]*Profile, error) {
+	entries, err := os.ReadDir(s.profilesDir())
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var list []*Profile
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		p, err := s.GetProfile(e.Name())
+		if err != nil {
+			continue // skip corrupted folders
+		}
+		list = append(list, p)
+	}
+	return list, nil
+}
+
+// ProfileExists checks whether a profile exists.
+func (s *Store) ProfileExists(name string) bool {
+	if err := validateName(name); err != nil {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(s.ProfileDir(name), "profile.json"))
+	return err == nil
+}
+
+// GetProfile reads a profile from data/profiles/<name>/profile.json.
+func (s *Store) GetProfile(name string) (*Profile, error) {
+	if err := validateName(name); err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(filepath.Join(s.ProfileDir(name), "profile.json"))
+	if err != nil {
+		return nil, err
+	}
+	var raw struct {
+		Outbound json.RawMessage `json:"outbound"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, err
+	}
+	return &Profile{Name: name, Outbound: parseOutbound(raw.Outbound)}, nil
+}
+
+// parseOutbound normalizes the stored outbound into the native Xray format.
+// Profiles saved with the legacy flat OutboundSpec layout are migrated on the
+// fly; the migrated form is persisted on the next SaveProfile call.
+func parseOutbound(data json.RawMessage) map[string]any {
+	if len(data) == 0 {
+		return nil
+	}
+	var o map[string]any
+	if err := json.Unmarshal(data, &o); err != nil || o == nil {
+		return nil
+	}
+	// Native Xray outbound: settings/streamSettings are present.
+	if _, ok := o["settings"]; ok {
+		return o
+	}
+	if _, ok := o["streamSettings"]; ok {
+		return o
+	}
+	// Legacy flat OutboundSpec format: convert it to the native outbound.
+	if _, ok := o["address"]; ok {
+		var spec OutboundSpec
+		if err := json.Unmarshal(data, &spec); err != nil {
+			return nil
+		}
+		return XrayFromSpec(spec)
+	}
+	return o
+}
+
+// SaveProfile saves the profile and regenerates its config.json.
+func (s *Store) SaveProfile(p *Profile) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := validateName(p.Name); err != nil {
+		return err
+	}
+	dir := s.ProfileDir(p.Name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := writeJSON(filepath.Join(dir, "profile.json"), p); err != nil {
+		return err
+	}
+	st, err := s.readSettings()
+	if err != nil {
+		return err
+	}
+	cfg := BuildXrayConfig(p, st,
+		filepath.Join(dir, "access.log"),
+		filepath.Join(dir, "error.log"))
+	return writeJSON(filepath.Join(dir, "config.json"), cfg)
+}
+
+// RegenerateConfigs rewrites config.json of all saved profiles with the
+// current settings (log level, ports, DNS are shared settings).
+func (s *Store) RegenerateConfigs() error {
+	list, err := s.ListProfiles()
+	if err != nil {
+		return err
+	}
+	for _, p := range list {
+		if err := s.SaveProfile(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// DeleteProfile removes the profile together with all its files.
+func (s *Store) DeleteProfile(name string) error {
+	if err := validateName(name); err != nil {
+		return err
+	}
+	return os.RemoveAll(s.ProfileDir(name))
+}
+
+func writeJSON(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	return os.WriteFile(path, data, 0o644)
+}
