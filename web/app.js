@@ -17,6 +17,7 @@ const PROTOCOLS = {
   vmess: 'VMess',
   trojan: 'Trojan',
   shadowsocks: 'Shadowsocks',
+  hysteria: 'Hysteria 2',
 };
 
 const SS_METHODS = ['aes-256-gcm', 'aes-128-gcm', 'chacha20-poly1305', 'aes-256-cfb', 'rc4-md5'];
@@ -72,6 +73,10 @@ async function refreshStatus() {
   let st;
   try { st = await api('/status'); } catch { return; }
   state.status = st;
+  if (st.version) {
+    const vEl = $('#app-version');
+    if (vEl.textContent !== 'v' + st.version) vEl.textContent = 'v' + st.version;
+  }
   const run = st.runner;
   const dot = $('#status-dot');
   const text = $('#status-text');
@@ -348,6 +353,7 @@ function renderForm() {
             <option value="ws">WebSocket</option>
             <option value="grpc">gRPC</option>
             <option value="xhttp">XHTTP</option>
+            <option value="hysteria">Hysteria (QUIC)</option>
           </select></label>
           <div id="net-fields" class="grid2 wide"></div>
         </div>
@@ -385,10 +391,14 @@ function collectForm() {
   o.protocol = $('#f-protocol').value;
   o.network = $('#f-network').value;
   o.security = $('#f-security').value;
+  // Hysteria2 has a fixed transport (hysteria over QUIC) and TLS.
+  if (o.protocol === 'hysteria') {
+    o.network = 'hysteria';
+    o.security = 'tls';
+  }
   document.querySelectorAll('#form-fields [data-key]').forEach((el) => {
     const k = el.dataset.key;
-    if (el.type === 'checkbox') o[k] = el.checked;
-    else if (el.type === 'number') o[k] = el.value ? Number(el.value) : 0;
+    if (el.type === 'number') o[k] = el.value ? Number(el.value) : 0;
     else o[k] = el.value;
   });
 }
@@ -396,8 +406,23 @@ function collectForm() {
 function renderSubFields() {
   collectForm();
   const proto = $('#f-protocol').value;
-  const net = $('#f-network').value;
-  const sec = $('#f-security').value;
+  let net = $('#f-network').value;
+  let sec = $('#f-security').value;
+
+  // Hysteria2: the transport and security are fixed (hysteria + TLS), the
+  // selects are locked; leaving the protocol resets the network to TCP.
+  const hy2 = proto === 'hysteria';
+  if (hy2) {
+    net = 'hysteria';
+    sec = 'tls';
+    $('#f-network').value = net;
+    $('#f-security').value = sec;
+  } else if (net === 'hysteria') {
+    net = 'tcp';
+    $('#f-network').value = net;
+  }
+  $('#f-network').disabled = hy2;
+  $('#f-security').disabled = hy2;
 
   const sf = [];
   if (proto !== 'direct') {
@@ -408,6 +433,7 @@ function renderSubFields() {
       sf.push(selectField('flow', 'flow', [['', I18N.t('option.none')], ['xtls-rprx-vision', 'xtls-rprx-vision']]));
     }
     if (proto === 'trojan') sf.push(textField('password', I18N.t('field.password')));
+    if (proto === 'hysteria') sf.push(textField('password', I18N.t('field.hy2Auth')));
     if (proto === 'shadowsocks') {
       sf.push(selectField('method', I18N.t('field.ssMethod'), SS_METHODS.map((m) => [m, m])));
       sf.push(textField('password', I18N.t('field.ssPassword')));
@@ -430,6 +456,13 @@ function renderSubFields() {
     nf.push(selectField('xhttpMode', I18N.t('field.xhttpMode'), [['', I18N.t('option.none')], ['auto', 'auto'], ['packet-up', 'packet-up'], ['stream-up', 'stream-up'], ['stream-one', 'stream-one']]));
     nf.push(textareaField('xhttpExtra', I18N.t('field.xhttpExtra')));
   }
+  if (net === 'hysteria') {
+    // Hysteria2 FinalMask fields: Salamander obfuscation (obfs) and udphop
+    // port hopping (mport). udphop maps onto the finalmask.udp chain.
+    nf.push(textField('obfsPassword', I18N.t('field.obfsPassword')));
+    nf.push(textField('udphopPorts', I18N.t('field.udphopPorts'), 'placeholder="1236-1379"'));
+    nf.push(textField('udphopInterval', I18N.t('field.udphopInterval'), 'placeholder="30-60"'));
+  }
   $('#net-fields').innerHTML = nf.join('');
 
   const fpOpts = [['', I18N.t('option.none')], ...FINGERPRINTS.map((f) => [f, f])];
@@ -437,8 +470,12 @@ function renderSubFields() {
   if (sec === 'tls') {
     kf.push(textField('serverName', I18N.t('field.serverName')));
     kf.push(selectField('fingerprint', I18N.t('field.fingerprint'), fpOpts));
-    const chk = state.current.spec.allowInsecure ? ' checked' : '';
-    kf.push(`<label class="checkbox"><input type="checkbox" data-key="allowInsecure"${chk}> ${escapeHtml(I18N.t('field.allowInsecure'))}</label>`);
+    // "allowInsecure" was removed from Xray-core 26.x; certificate pinning
+    // (pinnedPeerCertSha256) is its replacement.
+    kf.push(textField('pinnedPeerCertSha256', I18N.t('field.pinnedPeerCertSha256'), 'placeholder="SHA256 (hex)"'));
+    // ECH is only supported by Xray for TLS security (tlsSettings); the
+    // REALITY and "none" security sections do not render this field.
+    kf.push(textareaField('echConfigList', I18N.t('field.echConfigList')));
   }
   if (sec === 'reality') {
     kf.push(textField('serverName', I18N.t('field.serverNamesReality')));

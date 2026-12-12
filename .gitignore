@@ -13,6 +13,9 @@ Xray/*
 !Xray/LICENSE-Wintun
 !Xray/README.md
 
+Xray-core-26.11.9.zip
+xray-src/
+
 # Application runtime data (settings, profiles, logs)
 data/
 

@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"xraygoui/internal/config"
+	"xraygoui/internal/version"
 )
 
 // handleStatus returns the overall application status.
@@ -18,7 +19,8 @@ func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	}
 	enabled, server, _ := s.proxy.State()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"runner": s.runner.Status(),
+		"version": version.Current(),
+		"runner":  s.runner.Status(),
 		"mixed": map[string]any{
 			"listen": st.MixedListen,
 			"port":   st.MixedPort,
@@ -162,6 +164,9 @@ func checkOutbound(o map[string]any) (string, map[string]string) {
 	if port, ok := config.OutboundPort(o); ok && (port < 1 || port > 65535) {
 		return "err.badPort", map[string]string{"port": strconv.Itoa(port)}
 	}
+	if key := config.CheckUdphopOutbound(o); key != "" {
+		return key, nil
+	}
 	return "", nil
 }
 
@@ -180,6 +185,12 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 	if body.Name == "" {
 		writeError(w, http.StatusBadRequest, "err.emptyProfileName")
 		return
+	}
+	if body.Spec != nil {
+		if key := config.ValidateHysteriaForm(*body.Spec); key != "" {
+			writeError(w, http.StatusBadRequest, key)
+			return
+		}
 	}
 	if s.store.ProfileExists(body.Name) {
 		writeError(w, http.StatusConflict, "err.profileExists")
@@ -222,6 +233,10 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	var ob map[string]any
 	switch {
 	case body.Spec != nil:
+		if key := config.ValidateHysteriaForm(*body.Spec); key != "" {
+			writeError(w, http.StatusBadRequest, key)
+			return
+		}
 		newOb := config.XrayFromSpec(*body.Spec)
 		cur, err := s.store.GetProfile(name)
 		if err != nil {

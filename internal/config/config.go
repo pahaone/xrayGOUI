@@ -55,7 +55,7 @@ func NormalizeLogLevel(level string) string {
 
 // OutboundSpec describes an outbound server in a profile.
 type OutboundSpec struct {
-	Protocol string `json:"protocol"` // direct | vless | vmess | trojan | shadowsocks
+	Protocol string `json:"protocol"` // direct | vless | vmess | trojan | shadowsocks | hysteria
 	Address  string `json:"address,omitempty"`
 	Port     int    `json:"port,omitempty"`
 	// VLESS / VMess
@@ -75,12 +75,32 @@ type OutboundSpec struct {
 	XhttpMode       string `json:"xhttpMode,omitempty"`  // auto | packet-up | stream-up | stream-one
 	XhttpExtra      string `json:"xhttpExtra,omitempty"` // raw JSON, merged into xhttpSettings.extra
 	// Security
-	Security      string `json:"security,omitempty"` // none | tls | reality
-	ServerName    string `json:"serverName,omitempty"`
-	Fingerprint   string `json:"fingerprint,omitempty"`
-	PublicKey     string `json:"publicKey,omitempty"`
-	ShortID       string `json:"shortId,omitempty"`
-	AllowInsecure bool   `json:"allowInsecure,omitempty"`
+	Security    string `json:"security,omitempty"` // none | tls | reality
+	ServerName  string `json:"serverName,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+	PublicKey   string `json:"publicKey,omitempty"`
+	ShortID     string `json:"shortId,omitempty"`
+	// PinnedPeerCertSha256 is the replacement for the removed "allowInsecure"
+	// (Xray-core 26.x): a comma-separated list of certificate SHA256
+	// fingerprints (tlsSettings.pinnedPeerCertSha256).
+	PinnedPeerCertSha256 string `json:"pinnedPeerCertSha256,omitempty"`
+	// VerifyPeerCertByName verifies the peer certificate against the given
+	// names (tlsSettings.verifyPeerCertByName).
+	VerifyPeerCertByName string `json:"verifyPeerCertByName,omitempty"`
+	// EchConfigList is the Encrypted Client Hello configuration
+	// (tlsSettings.echConfigList): a base64 ECHConfigList or a DNS form
+	// "name+https://1.1.1.1/dns-query". Only valid with TLS security; Xray's
+	// REALITY (realitySettings) has no ECH support.
+	EchConfigList string `json:"echConfigList,omitempty"`
+	// Hysteria2 FinalMask fields (streamSettings.finalmask.udp):
+	// ObfsPassword is the Salamander obfuscation password (obfs=salamander
+	// in share links). UdphopPorts is the port-hopping range of the "udphop"
+	// mask (mport in share links), e.g. "1236-1379" or "443,2000-2100".
+	// UdphopInterval is the hop interval in seconds, "30" or "30-60"
+	// (minimum 5); empty means the Xray default (30 s).
+	ObfsPassword   string `json:"obfsPassword,omitempty"`
+	UdphopPorts    string `json:"udphopPorts,omitempty"`
+	UdphopInterval string `json:"udphopInterval,omitempty"`
 }
 
 // Profile is a named set of Xray settings. Outbound holds the raw Xray
@@ -236,6 +256,9 @@ func parseOutbound(data json.RawMessage) map[string]any {
 	if err := json.Unmarshal(data, &o); err != nil || o == nil {
 		return nil
 	}
+	// Saved profiles may still carry fields removed from Xray-core
+	// (e.g. "allowInsecure"); sanitize them so the generated config loads.
+	stripRemovedFeatures(o)
 	// Native Xray outbound: settings/streamSettings are present.
 	if _, ok := o["settings"]; ok {
 		return o
@@ -252,6 +275,28 @@ func parseOutbound(data json.RawMessage) map[string]any {
 		return XrayFromSpec(spec)
 	}
 	return o
+}
+
+// removedFeatureKeys lists fields removed from Xray-core 26.x; their presence
+// in the configuration makes Xray refuse to load it (RemovedFeature error).
+var removedFeatureKeys = []string{"allowInsecure"}
+
+// stripRemovedFeatures recursively deletes the removed feature keys from a
+// decoded Xray outbound object (maps and slices of maps).
+func stripRemovedFeatures(v any) {
+	switch t := v.(type) {
+	case map[string]any:
+		for _, k := range removedFeatureKeys {
+			delete(t, k)
+		}
+		for _, e := range t {
+			stripRemovedFeatures(e)
+		}
+	case []any:
+		for _, e := range t {
+			stripRemovedFeatures(e)
+		}
+	}
 }
 
 // SaveProfile saves the profile and regenerates its config.json.

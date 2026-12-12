@@ -11,10 +11,11 @@ import (
 )
 
 // ParseShareLink parses an Xray share link (vless://, vmess://, trojan://,
-// ss://) and returns the suggested profile name (taken from the link
-// fragment, may be empty) and the raw Xray outbound object. Link parameters
-// that have no counterpart in the Xray configuration (panel-specific ones
-// like pcs, vcn, spx) are ignored.
+// ss://, hysteria2://) and returns the suggested profile name (taken from the
+// link fragment, may be empty) and the raw Xray outbound object. Link
+// parameters that have no counterpart in the Xray configuration (like spx or
+// support-x25519mlkem768) are ignored; ech/pcs/vcn follow the share link
+// standard (XTLS/Xray-core discussion #716).
 func ParseShareLink(link string) (string, map[string]any, error) {
 	link = strings.TrimSpace(link)
 	if link == "" {
@@ -28,7 +29,7 @@ func ParseShareLink(link string) (string, map[string]any, error) {
 	}
 	scheme, rest, ok := strings.Cut(link, "://")
 	if !ok {
-		return "", nil, fmt.Errorf("ожидается ссылка вида vless://, vmess://, trojan:// или ss://")
+		return "", nil, fmt.Errorf("ожидается ссылка вида vless://, vmess://, trojan://, ss:// или hysteria2://")
 	}
 	scheme = strings.ToLower(scheme)
 	var ob map[string]any
@@ -40,6 +41,8 @@ func ParseShareLink(link string) (string, map[string]any, error) {
 		ob, err = parseVmess(rest)
 	case "ss", "shadowsocks":
 		ob, err = parseShadowsocks(rest)
+	case "hysteria2", "hysteria":
+		ob, err = parseHysteria2(rest)
 	default:
 		err = fmt.Errorf("неподдерживаемый протокол %q", scheme)
 	}
@@ -129,8 +132,12 @@ func parseUserPassLink(rest, protocol string) (map[string]any, error) {
 }
 
 // buildLinkStreamSettings maps the common query parameters (type, security,
-// sni, fp, pbk, sid, alpn, allowInsecure, path, host, mode, extra,
-// serviceName) onto the Xray streamSettings object.
+// sni, fp, pbk, sid, alpn, ech, pcs, vcn, path, host, mode, extra,
+// serviceName) onto the Xray streamSettings object. Per the share link
+// standard (XTLS/Xray-core#716): ech → echConfigList,
+// pcs → pinnedPeerCertSha256, vcn → verifyPeerCertByName. "allowInsecure"
+// was removed from Xray and its presence breaks config loading; it is
+// ignored — use pcs (certificate pinning) instead.
 func buildLinkStreamSettings(q url.Values) map[string]any {
 	network := q.Get("type")
 	if network == "" {
@@ -141,14 +148,23 @@ func buildLinkStreamSettings(q url.Values) map[string]any {
 	case "tls":
 		ss["security"] = "tls"
 		tls := map[string]any{"serverName": q.Get("sni")}
-		if q.Get("allowInsecure") == "1" {
-			tls["allowInsecure"] = true
-		}
 		if fp := q.Get("fp"); fp != "" {
 			tls["fingerprint"] = fp
 		}
 		if alpn := q.Get("alpn"); alpn != "" {
 			tls["alpn"] = strings.Split(alpn, ",")
+		}
+		// ech carries a base64 ECHConfigList; Xray accepts it as-is.
+		if ech := q.Get("ech"); ech != "" {
+			tls["echConfigList"] = ech
+		}
+		// pcs/vcn are the share link replacements for the removed
+		// "allowInsecure": certificate pinning and name verification.
+		if pcs := q.Get("pcs"); pcs != "" {
+			tls["pinnedPeerCertSha256"] = pcs
+		}
+		if vcn := q.Get("vcn"); vcn != "" {
+			tls["verifyPeerCertByName"] = vcn
 		}
 		ss["tlsSettings"] = tls
 	case "reality":
@@ -250,9 +266,6 @@ func parseVmess(rest string) (map[string]any, error) {
 			q.Set(key, v)
 		}
 	}
-	if b, ok := m["allowInsecure"].(bool); ok && b {
-		q.Set("allowInsecure", "1")
-	}
 	return map[string]any{
 		"protocol":       "vmess",
 		"settings":       settings,
@@ -313,12 +326,142 @@ func parseShadowsocks(rest string) (map[string]any, error) {
 	}, nil
 }
 
+// parseHysteria2 parses a hysteria2:// link:
+// hysteria2://password@host:port?sni=...&pinSHA256=...&obfs=salamander&obfs-password=...#name
+// The password (auth) lands in streamSettings.hysteriaSettings.auth; the TLS
+// parameters map onto streamSettings.tlsSettings (Hysteria2 always uses TLS).
+// Mapping notes for Xray-core 26.x:
+//   - pinSHA256 (colon-separated hex) → tlsSettings.pinnedPeerCertSha256;
+//   - obfs=salamander + obfs-password → streamSettings.finalmask.udp (the
+//     FinalMask replacement for the classic Hysteria2 obfs);
+//   - insecure is ignored: "allowInsecure" was removed from Xray and its
+//     presence breaks config loading; pinning (pinSHA256) is the replacement;
+//   - mport (port hopping) → a "udphop" FinalMask entry in finalmask.udp
+//     (mode intervalremote with remotePorts set to the mport range); udphop
+//     has to be the last item of the chain: FinalMask reverses the array and
+//     udphop (HandleDial) is only valid at index 0 after the reversal.
+func parseHysteria2(rest string) (map[string]any, error) {
+	u, err := url.Parse("hysteria2://" + rest)
+	if err != nil {
+		return nil, fmt.Errorf("некорректная ссылка: %w", err)
+	}
+	q := u.Query()
+	addr := u.Hostname()
+	port, err := parseLinkPort(u.Port())
+	if err != nil {
+		return nil, err
+	}
+	auth := ""
+	if u.User != nil {
+		auth = u.User.Username()
+	}
+	if auth == "" {
+		return nil, fmt.Errorf("в hysteria2-ссылке не задан пароль (auth)")
+	}
+
+	tls := map[string]any{"serverName": q.Get("sni")}
+	if pin := q.Get("pinSHA256"); pin != "" {
+		tls["pinnedPeerCertSha256"] = pin
+	}
+	if fp := q.Get("fp"); fp != "" {
+		tls["fingerprint"] = fp
+	}
+	if alpn := q.Get("alpn"); alpn != "" {
+		tls["alpn"] = strings.Split(alpn, ",")
+	}
+	// ech carries a base64 ECHConfigList; Xray accepts it as-is.
+	if ech := q.Get("ech"); ech != "" {
+		tls["echConfigList"] = ech
+	}
+
+	stream := map[string]any{
+		"network":     "hysteria",
+		"security":    "tls",
+		"tlsSettings": tls,
+		"hysteriaSettings": map[string]any{
+			"version": 2,
+			"auth":    auth,
+		},
+	}
+	var udpMasks []any
+	if strings.EqualFold(q.Get("obfs"), "salamander") {
+		if pw := q.Get("obfs-password"); pw != "" {
+			udpMasks = append(udpMasks, map[string]any{
+				"type":     "salamander",
+				"settings": map[string]any{"password": pw},
+			})
+		}
+	}
+	// mport enables Hysteria2 port hopping; Xray-core 26.x implements it with
+	// the "udphop" FinalMask mask, which must come last in the udp chain.
+	if mport := q.Get("mport"); mport != "" {
+		ports, err := parseMPort(mport)
+		if err != nil {
+			return nil, err
+		}
+		udpMasks = append(udpMasks, map[string]any{
+			"type": "udphop",
+			"settings": map[string]any{
+				"mode":        "intervalremote",
+				"remotePorts": ports,
+			},
+		})
+	}
+	if len(udpMasks) > 0 {
+		stream["finalmask"] = map[string]any{"udp": udpMasks}
+	}
+
+	return map[string]any{
+		"protocol": "hysteria",
+		"settings": map[string]any{
+			"version": 2,
+			"address": addr,
+			"port":    port,
+		},
+		"streamSettings": stream,
+	}, nil
+}
+
 func parseLinkPort(s string) (int, error) {
 	port, err := strconv.Atoi(s)
 	if err != nil || port < 1 || port > 65535 {
 		return 0, fmt.Errorf("некорректный порт %q", s)
 	}
 	return port, nil
+}
+
+// parseMPort validates and normalizes the mport parameter of a Hysteria2 link:
+// a comma-separated list of ports and ranges such as "1236-1379" or
+// "443,8443,9000-9100". The result is rendered in the exact format Xray
+// expects for udphop remotePorts.
+func parseMPort(s string) (string, error) {
+	segments := strings.Split(s, ",")
+	norm := make([]string, 0, len(segments))
+	for _, seg := range segments {
+		seg = strings.TrimSpace(seg)
+		loStr, hiStr, isRange := strings.Cut(seg, "-")
+		lo, err := strconv.Atoi(loStr)
+		if err != nil || lo < 1 || lo > 65535 {
+			return "", fmt.Errorf("некорректный mport %q", s)
+		}
+		hi := lo
+		if isRange {
+			hi, err = strconv.Atoi(hiStr)
+			if err != nil || hi < 1 || hi > 65535 {
+				return "", fmt.Errorf("некорректный mport %q", s)
+			}
+		}
+		if lo > hi {
+			return "", fmt.Errorf("некорректный диапазон mport %q", seg)
+		}
+		if lo == hi {
+			seg = strconv.Itoa(lo)
+		} else {
+			seg = strconv.Itoa(lo) + "-" + strconv.Itoa(hi)
+		}
+		norm = append(norm, seg)
+	}
+	return strings.Join(norm, ","), nil
 }
 
 func splitLinkAddr(s string) (string, int, error) {
@@ -365,6 +508,8 @@ func toStringLoose(v any) string {
 		return t
 	case float64:
 		return strconv.Itoa(int(t))
+	case int:
+		return strconv.Itoa(t)
 	}
 	return ""
 }

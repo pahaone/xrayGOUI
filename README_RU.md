@@ -8,6 +8,7 @@
 - **Фронтенд**: обычные HTML/CSS/JS в папке `web\` — лежат в открытом виде, редактируются на лету без пересборки.
 - **Portable**: все данные хранятся в папке `data\` рядом с исполняемым файлом. Ничего не пишется в `%APPDATA%`.
 - **Mixed-порт**: Xray запускается с socks-inbound, который принимает и HTTP-, и SOCKS-прокси на одном порту (по умолчанию `127.0.0.1:10808`).
+- **Версионирование**: семантические версии `MAJOR.MINOR.PATCH`; версия отображается в шапке интерфейса, доступна через `xraygoui.exe -version` и `GET /api/status`. Правила — в [VERSIONING.md](VERSIONING.md).
 
 ## Требуется отдельно скачать Xray
 
@@ -127,4 +128,4 @@ go run ./cmd/distbuild -skip-zip     — не создавать zip-архив
 
 ## Поддерживаемые протоколы исходящего соединения
 
-VLESS (включая flow `xtls-rprx-vision`, REALITY, TLS), VMess, Trojan, Shadowsocks, а также режим «напрямую» (freedom). Транспорт: TCP, WebSocket, gRPC, XHTTP.
+VLESS (включая flow `xtls-rprx-vision`, REALITY, TLS), VMess, Trojan, Shadowsocks, Hysteria2 (Xray-core 26.x, имя протокола `hysteria`, требуется бинарник Xray с поддержкой Hysteria), а также режим «напрямую» (freedom). Транспорт: TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).

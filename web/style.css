@@ -36,6 +36,12 @@ header {
 
 .brand { font-size: 18px; font-weight: 700; letter-spacing: .5px; }
 .brand span { color: var(--accent); }
+.app-version {
+  font-size: 11px; font-weight: 400; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 10px;
+  padding: 1px 7px; margin-left: 6px; vertical-align: 2px;
+  letter-spacing: 0; cursor: default;
+}
 
 .status-line { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .dot {

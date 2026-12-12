@@ -5,7 +5,9 @@ package tester
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/http"
@@ -23,6 +25,14 @@ const (
 
 	dialTimeout    = 5 * time.Second
 	requestTimeout = 10 * time.Second
+
+	// proxyReadyTimeout is how long checkViaProxy waits for the Xray mixed
+	// port to accept connections. Saving a profile restarts a running Xray
+	// asynchronously (process spawn + config load + port bind), so a check
+	// issued right after a save would otherwise hit "connection refused".
+	proxyReadyTimeout = 5 * time.Second
+
+	proxyReadyRetry = 200 * time.Millisecond
 )
 
 // ProxyInfo holds the local proxy parameters (Xray mixed port).
@@ -72,9 +82,22 @@ func Run(ctx context.Context, p *config.Profile, px ProxyInfo) *Result {
 		})
 	} else {
 		res.Steps = append(res.Steps, checkDNS(ctx, o.Address))
-		res.Steps = append(res.Steps, checkTCP(ctx, o))
-		if o.Security == "tls" || o.Security == "reality" {
-			res.Steps = append(res.Steps, checkTLS(ctx, o))
+		if o.Protocol == "hysteria" {
+			// Hysteria2 works over QUIC/UDP, so the TCP-based checks below
+			// are not applicable; the real verification happens via the
+			// running Xray (checkViaProxy).
+			res.Steps = append(res.Steps, StepResult{
+				Name:      "TCP/TLS-проверка пропущена",
+				Key:       "tcpSkippedHy2",
+				Skipped:   true,
+				Detail:    "Hysteria2 использует QUIC/UDP, TCP-проверка неприменима",
+				DetailKey: "tcpSkippedHy2",
+			})
+		} else {
+			res.Steps = append(res.Steps, checkTCP(ctx, o))
+			if o.Security == "tls" || o.Security == "reality" {
+				res.Steps = append(res.Steps, checkTLS(ctx, o))
+			}
 		}
 	}
 
@@ -151,14 +174,22 @@ func checkTLS(ctx context.Context, o config.OutboundSpec) StepResult {
 		Key:  "tls",
 		Args: map[string]string{"security": o.Security},
 	}
+	cfg := &tls.Config{ServerName: serverName}
+	switch {
+	case o.Security == "reality":
+		// REALITY disguises the connection as someone else's site,
+		// so we skip certificate verification.
+		cfg.InsecureSkipVerify = true
+	case o.PinnedPeerCertSha256 != "":
+		// The certificate is pinned (pinnedPeerCertSha256 replaced the
+		// removed "allowInsecure"); verify the pin instead of the chain,
+		// so self-signed certificates with a matching pin still pass.
+		cfg.InsecureSkipVerify = true
+		cfg.VerifyConnection = pinnedCertVerifier(o.PinnedPeerCertSha256)
+	}
 	d := &tls.Dialer{
 		NetDialer: &net.Dialer{Timeout: dialTimeout},
-		Config: &tls.Config{
-			ServerName: serverName,
-			// REALITY disguises the connection as someone else's site,
-			// so we skip certificate verification.
-			InsecureSkipVerify: o.AllowInsecure || o.Security == "reality",
-		},
+		Config:    cfg,
 	}
 	start := time.Now()
 	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(o.Address, strconv.Itoa(o.Port)))
@@ -172,6 +203,37 @@ func checkTLS(ctx context.Context, o config.OutboundSpec) StepResult {
 	return step
 }
 
+// pinnedCertVerifier returns a VerifyConnection callback that accepts the
+// connection only when one of the peer certificates matches one of the pinned
+// SHA256 fingerprints. The pin is a comma-separated list (as in
+// tlsSettings.pinnedPeerCertSha256); separators (":" , "-" , spaces) and
+// letter case are ignored.
+func pinnedCertVerifier(pins string) func(tls.ConnectionState) error {
+	want := map[string]bool{}
+	for _, part := range strings.FieldsFunc(pins, func(r rune) bool {
+		return r == ',' || r == ';' || r == ' ' || r == '\t' || r == '\n'
+	}) {
+		part = strings.Map(func(r rune) rune {
+			if r == ':' || r == '-' {
+				return -1
+			}
+			return r
+		}, part)
+		if part != "" {
+			want[strings.ToLower(part)] = true
+		}
+	}
+	return func(cs tls.ConnectionState) error {
+		for _, cert := range cs.PeerCertificates {
+			sum := sha256.Sum256(cert.Raw)
+			if want[strings.ToLower(hex.EncodeToString(sum[:]))] {
+				return nil
+			}
+		}
+		return fmt.Errorf("certificate does not match pinnedPeerCertSha256")
+	}
+}
+
 // checkViaProxy sends a control request via the Xray mixed port.
 func checkViaProxy(ctx context.Context, px ProxyInfo) StepResult {
 	addr := fmt.Sprintf("%s:%d", px.Listen, px.Port)
@@ -180,12 +242,48 @@ func checkViaProxy(ctx context.Context, px ProxyInfo) StepResult {
 		Key:  "viaProxy",
 		Args: map[string]string{"addr": addr},
 	}
+	// Xray may still be restarting (the check is usually preceded by a
+	// profile save, which restarts a running Xray asynchronously). Wait for
+	// the port to accept connections before sending the request.
+	if err := waitProxyReady(ctx, addr); err != nil {
+		step.Detail = err.Error()
+		return step
+	}
 	proxyURL := &url.URL{Scheme: "http", Host: net.JoinHostPort(px.Listen, strconv.Itoa(px.Port))}
 	if px.User != "" {
 		proxyURL.User = url.UserPassword(px.User, px.Pass)
 	}
 	tr := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
 	return doTestRequest(ctx, step, tr)
+}
+
+// waitProxyReady waits until a TCP connection to the proxy can be
+// established, polling every proxyReadyRetry until proxyReadyTimeout.
+// It tolerates the window between "Xray process spawned" and "port bound",
+// which happens after a profile save restarts a running Xray.
+func waitProxyReady(ctx context.Context, addr string) error {
+	deadline := time.Now().Add(proxyReadyTimeout)
+	var lastErr error
+	for {
+		var d net.Dialer
+		conn, err := d.DialContext(ctx, "tcp", addr)
+		if err == nil {
+			_ = conn.Close()
+			return nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !time.Now().Before(deadline) {
+			return lastErr
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(proxyReadyRetry):
+		}
+	}
 }
 
 // checkDirect sends a control request directly (without Xray).

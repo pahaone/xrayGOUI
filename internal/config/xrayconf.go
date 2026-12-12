@@ -1,6 +1,11 @@
 package config
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+)
 
 // XrayConfig is a model of the Xray configuration file.
 type XrayConfig struct {
@@ -142,6 +147,14 @@ func buildServerSettings(o OutboundSpec) map[string]any {
 				"level":    0,
 			}},
 		}
+	case "hysteria":
+		// Hysteria2 (Xray-core 26.x): the server address and port live at
+		// the top level of settings; "version" must be 2.
+		return map[string]any{
+			"version": 2,
+			"address": o.Address,
+			"port":    o.Port,
+		}
 	}
 	return map[string]any{}
 }
@@ -151,13 +164,29 @@ func buildStreamSettings(o OutboundSpec) map[string]any {
 	if network == "" {
 		network = "tcp"
 	}
+	// Hysteria2 always rides on its own QUIC transport with TLS.
+	if o.Protocol == "hysteria" {
+		network = "hysteria"
+		if o.Security == "" || o.Security == "none" {
+			o.Security = "tls"
+		}
+	}
 	s := map[string]any{"network": network}
 	switch o.Security {
 	case "tls":
 		s["security"] = "tls"
-		tlsSettings := map[string]any{
-			"serverName":    o.ServerName,
-			"allowInsecure": o.AllowInsecure,
+		tlsSettings := map[string]any{"serverName": o.ServerName}
+		// "allowInsecure" was removed from Xray-core 26.x (RemovedFeature);
+		// certificate pinning is its replacement and is emitted only when set.
+		if o.PinnedPeerCertSha256 != "" {
+			tlsSettings["pinnedPeerCertSha256"] = o.PinnedPeerCertSha256
+		}
+		if o.VerifyPeerCertByName != "" {
+			tlsSettings["verifyPeerCertByName"] = o.VerifyPeerCertByName
+		}
+		// ECH is a tlsSettings-only feature: REALITY has no ECH support.
+		if o.EchConfigList != "" {
+			tlsSettings["echConfigList"] = o.EchConfigList
 		}
 		if o.Fingerprint != "" {
 			tlsSettings["fingerprint"] = o.Fingerprint
@@ -203,7 +232,124 @@ func buildStreamSettings(o OutboundSpec) map[string]any {
 		}
 		s["xhttpSettings"] = xs
 	}
+	if o.Protocol == "hysteria" {
+		s["hysteriaSettings"] = map[string]any{
+			"version": 2,
+			"auth":    o.Password,
+		}
+		// Hysteria2 FinalMask chain (streamSettings.finalmask.udp): the
+		// Salamander obfuscation mask, then "udphop" for port hopping.
+		// udphop must be the last item: FinalMask reverses the array and
+		// udphop (HandleDial) is only valid at index 0 after the reversal.
+		var udpMasks []any
+		if o.ObfsPassword != "" {
+			udpMasks = append(udpMasks, map[string]any{
+				"type":     "salamander",
+				"settings": map[string]any{"password": o.ObfsPassword},
+			})
+		}
+		if o.UdphopPorts != "" {
+			if ports, err := parseMPort(o.UdphopPorts); err == nil {
+				hop := map[string]any{
+					"mode":        "intervalremote",
+					"remotePorts": ports,
+				}
+				if o.UdphopInterval != "" {
+					if lo, hi, err := parseHopInterval(o.UdphopInterval); err == nil {
+						hop["interval"] = hopIntervalValue(lo, hi)
+					}
+				}
+				udpMasks = append(udpMasks, map[string]any{
+					"type":     "udphop",
+					"settings": hop,
+				})
+			}
+		}
+		if len(udpMasks) > 0 {
+			s["finalmask"] = map[string]any{"udp": udpMasks}
+		}
+	}
 	return s
+}
+
+// parseHopInterval validates a Hysteria2 hop interval entered in the profile
+// form ("30" or "30-60" seconds, both bounds at least 5, the Xray minimum)
+// and returns the bounds in order.
+func parseHopInterval(s string) (int, int, error) {
+	loStr, hiStr, isRange := strings.Cut(strings.TrimSpace(s), "-")
+	lo, err := strconv.Atoi(loStr)
+	if err != nil || lo < 5 {
+		return 0, 0, fmt.Errorf("некорректный интервал %q", s)
+	}
+	hi := lo
+	if isRange {
+		hi, err = strconv.Atoi(hiStr)
+		if err != nil || hi < 5 {
+			return 0, 0, fmt.Errorf("некорректный интервал %q", s)
+		}
+	}
+	if lo > hi {
+		lo, hi = hi, lo
+	}
+	return lo, hi, nil
+}
+
+// hopIntervalValue renders a validated hop interval the way Xray's Int32Range
+// expects it: a plain number for a single value, a "min-max" string for a
+// range.
+func hopIntervalValue(lo, hi int) any {
+	if lo == hi {
+		return lo
+	}
+	return strconv.Itoa(lo) + "-" + strconv.Itoa(hi)
+}
+
+// ValidateHysteriaForm checks the Hysteria2 FinalMask form fields of an
+// outbound spec (udphop ports and interval); it returns an i18n error key,
+// empty when valid. The API calls it before building the outbound so that
+// invalid input is reported instead of being silently dropped.
+func ValidateHysteriaForm(o OutboundSpec) string {
+	if o.Protocol != "hysteria" {
+		return ""
+	}
+	if o.UdphopPorts != "" {
+		if _, err := parseMPort(o.UdphopPorts); err != nil {
+			return "err.badUdphopPorts"
+		}
+	}
+	if o.UdphopInterval != "" {
+		if _, _, err := parseHopInterval(o.UdphopInterval); err != nil {
+			return "err.badUdphopInterval"
+		}
+	}
+	return ""
+}
+
+// CheckUdphopOutbound validates the "udphop" entries found in a raw Xray
+// outbound's finalmask.udp chain (e.g. edited via the JSON tab); it returns
+// an i18n error key, empty when valid.
+func CheckUdphopOutbound(o map[string]any) string {
+	ss, _ := o["streamSettings"].(map[string]any)
+	fm, _ := ss["finalmask"].(map[string]any)
+	masks, _ := fm["udp"].([]any)
+	for _, e := range masks {
+		m, ok := e.(map[string]any)
+		if !ok || asString(m["type"]) != "udphop" {
+			continue
+		}
+		st, _ := m["settings"].(map[string]any)
+		if ports, ok := st["remotePorts"]; ok {
+			if _, err := parseMPort(toStringLoose(ports)); err != nil {
+				return "err.badUdphopPorts"
+			}
+		}
+		if iv, ok := st["interval"]; ok {
+			if _, _, err := parseHopInterval(toStringLoose(iv)); err != nil {
+				return "err.badUdphopInterval"
+			}
+		}
+	}
+	return ""
 }
 
 // OutboundProtocol returns the protocol of a raw Xray outbound object
@@ -219,6 +365,15 @@ func OutboundProtocol(o map[string]any) string {
 // OutboundPort returns the server port of a raw Xray outbound, if present.
 func OutboundPort(o map[string]any) (int, bool) {
 	settings, _ := o["settings"].(map[string]any)
+	// Hysteria2 keeps the port at the top level of settings.
+	if settings != nil {
+		switch p := settings["port"].(type) {
+		case float64:
+			return int(p), true
+		case int:
+			return p, true
+		}
+	}
 	for _, key := range []string{"vnext", "servers"} {
 		arr, _ := settings[key].([]any)
 		if len(arr) == 0 {
@@ -273,6 +428,9 @@ func SpecFromXray(o map[string]any) OutboundSpec {
 				s.Method = asString(srv["method"])
 			}
 		}
+	case "hysteria":
+		s.Address = asString(settings["address"])
+		s.Port = asInt(settings["port"])
 	}
 	ss, _ := o["streamSettings"].(map[string]any)
 	if ss == nil {
@@ -283,7 +441,9 @@ func SpecFromXray(o map[string]any) OutboundSpec {
 	if tls, ok := ss["tlsSettings"].(map[string]any); ok {
 		s.ServerName = asString(tls["serverName"])
 		s.Fingerprint = asString(tls["fingerprint"])
-		s.AllowInsecure = asBool(tls["allowInsecure"])
+		s.PinnedPeerCertSha256 = asString(tls["pinnedPeerCertSha256"])
+		s.VerifyPeerCertByName = asString(tls["verifyPeerCertByName"])
+		s.EchConfigList = asString(tls["echConfigList"])
 	}
 	if reality, ok := ss["realitySettings"].(map[string]any); ok {
 		s.ServerName = asString(reality["serverName"])
@@ -305,6 +465,29 @@ func SpecFromXray(o map[string]any) OutboundSpec {
 		if extra, ok := xhttp["extra"].(map[string]any); ok && len(extra) > 0 {
 			if data, err := json.Marshal(extra); err == nil {
 				s.XhttpExtra = string(data)
+			}
+		}
+	}
+	if hy, ok := ss["hysteriaSettings"].(map[string]any); ok {
+		s.Password = asString(hy["auth"])
+	}
+	// Hysteria2 FinalMask chain: surface the Salamander obfuscation password
+	// and the udphop port-hopping settings into the flat form fields.
+	if fm, ok := ss["finalmask"].(map[string]any); ok {
+		if masks, ok := fm["udp"].([]any); ok {
+			for _, e := range masks {
+				m, ok := e.(map[string]any)
+				if !ok {
+					continue
+				}
+				st, _ := m["settings"].(map[string]any)
+				switch asString(m["type"]) {
+				case "salamander":
+					s.ObfsPassword = asString(st["password"])
+				case "udphop":
+					s.UdphopPorts = toStringLoose(st["remotePorts"])
+					s.UdphopInterval = toStringLoose(st["interval"])
+				}
 			}
 		}
 	}
@@ -376,9 +559,4 @@ func asInt(v any) int {
 		return n
 	}
 	return 0
-}
-
-func asBool(v any) bool {
-	b, _ := v.(bool)
-	return b
 }

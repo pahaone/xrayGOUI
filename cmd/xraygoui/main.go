@@ -15,6 +15,7 @@ import (
 	"xraygoui/internal/config"
 	"xraygoui/internal/runner"
 	"xraygoui/internal/server"
+	"xraygoui/internal/version"
 )
 
 func main() {
@@ -23,12 +24,19 @@ func main() {
 		dataFlag  string
 		portFlag  int
 		noBrowser bool
+		showVer   bool
 	)
 	flag.StringVar(&rootFlag, "root", "", "Корневая папка приложения (по умолчанию — папка исполняемого файла)")
 	flag.StringVar(&dataFlag, "data-dir", "", "Папка данных (по умолчанию <root>/data)")
 	flag.IntVar(&portFlag, "port", 0, "Порт веб-интерфейса (перекрывает settings.json)")
 	flag.BoolVar(&noBrowser, "no-browser", false, "Не открывать браузер автоматически")
+	flag.BoolVar(&showVer, "version", false, "Показать версию и выйти")
 	flag.Parse()
+
+	if showVer {
+		fmt.Printf("xrayGOUI %s\n", version.Current())
+		return
+	}
 
 	root := rootFlag
 	if root == "" {
@@ -88,7 +96,7 @@ func main() {
 			openBrowser(url)
 		}()
 	}
-	log.Printf("xrayGOUI: веб-интерфейс доступен по адресу %s", url)
+	log.Printf("xrayGOUI %s: веб-интерфейс доступен по адресу %s", version.Current(), url)
 	log.Printf("xrayGOUI: данные хранятся в %s", dataDir)
 	log.Fatal(http.ListenAndServe(addr, srv.Router()))
 }
