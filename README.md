@@ -9,6 +9,28 @@ A portable web interface for configuring and running [Xray](https://xtls.github.
 - **Portable**: all data is stored in the `data\` folder next to the executable. Nothing is written to `%APPDATA%`.
 - **Mixed port**: Xray runs with a socks-inbound that accepts both HTTP and SOCKS proxies on a single port (default `127.0.0.1:10808`).
 
+## Requirement: Xray must be downloaded separately
+
+This program does **not** include the Xray core. Before running it, you need to
+download it separately from the official repository:
+<https://github.com/XTLS/Xray-core> (binaries on the
+[releases page](https://github.com/XTLS/Xray-core/releases)).
+
+Take the archive for your platform (for Windows — `Xray-windows-64.zip`) and
+place its contents into the `Xray\` folder next to `xraygoui.exe`, so that at
+least the following files are present:
+
+```
+Xray\
+├── xray.exe        — the Xray binary (mandatory)
+├── geoip.dat       — recommended (for routing rules with geoip fields)
+└── geosite.dat     — recommended (for routing rules with geosite fields)
+```
+
+If `Xray\xray.exe` is missing, the application will not start and will report:
+`Xray не найден` ("Xray not found"). The `Xray\` folder is excluded from git
+(see `.gitignore`), which is why it has to be filled in manually.
+
 ## Structure
 
 ```
@@ -53,6 +75,11 @@ then terminates xrayGOUI.
 ```
 go build -o xraygoui.exe ./cmd/xraygoui
 ```
+
+Note: the `Xray\` folder is not part of the git repository, so download
+[Xray-core](https://github.com/XTLS/Xray-core) manually (see above) — this is
+needed both for running and for `distbuild`, which copies `Xray\` into the
+distribution.
 
 ## Portable distribution
 
