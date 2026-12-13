@@ -4,6 +4,7 @@ const $ = (sel) => document.querySelector(sel);
 
 const state = {
   settings: null,
+  geo: null, // geodata settings + file states (settings dialog)
   profiles: [],
   current: null, // profile being edited: { name, outbound (raw), spec (form view) }
   status: null,
@@ -76,6 +77,10 @@ async function refreshStatus() {
   if (st.version) {
     const vEl = $('#app-version');
     if (vEl.textContent !== 'v' + st.version) vEl.textContent = 'v' + st.version;
+  }
+  if (st.xrayVersion) {
+    const xvEl = $('#xray-version');
+    if (xvEl.textContent !== 'v' + st.xrayVersion) xvEl.textContent = 'v' + st.xrayVersion;
   }
   const run = st.runner;
   const dot = $('#status-dot');
@@ -874,7 +879,7 @@ async function toggleSystemProxy(enable) {
 // ---------- settings ----------
 
 function openSettings() {
-  api('/settings').then((st) => {
+  Promise.all([api('/settings'), api('/geodata').catch(() => null)]).then(([st, geo]) => {
     state.settings = st;
     $('#set-mixed-port').value = st.mixedPort;
     $('#set-mixed-listen').value = st.mixedListen;
@@ -884,9 +889,51 @@ function openSettings() {
     $('#set-mixed-udp').checked = st.mixedUdp;
     $('#set-log-level').value = st.logLevel ?? 'warning';
     $('#set-dns').value = (st.dns ?? []).join(', ');
+    if (geo) renderGeoSettings(geo);
     updateAuthVisibility();
     $('#settings-dialog').showModal();
   }).catch((e) => toast(e.message, true));
+}
+
+// renderGeoSettings fills the geodata fields and the file status block.
+function renderGeoSettings(geo) {
+  state.geo = geo;
+  $('#geo-geoip-url').value = geo.geoipUrl ?? '';
+  $('#geo-geosite-url').value = geo.geositeUrl ?? '';
+  $('#geo-interval').value = geo.intervalHours ?? 48;
+  $('#geo-enabled').checked = geo.enabled ?? true;
+  renderGeoStatus(geo);
+}
+
+// renderGeoStatus shows the state of geoip.dat / geosite.dat (size, last
+// download, errors).
+function renderGeoStatus(geo) {
+  const fmtSize = (n) => (n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' МБ' : Math.ceil(n / 1024) + ' КБ');
+  const lines = (geo.files ?? []).map((f) => {
+    let st;
+    if (!f.exists) st = I18N.t('geo.missing');
+    else st = fmtSize(f.size) + (f.modified ? ' · ' + new Date(f.modified).toLocaleString() : '');
+    const lu = f.lastUpdate;
+    if (lu) {
+      st += lu.ok ? ' · ' + I18N.t('geo.updatedAt', { time: new Date(lu.at).toLocaleString() })
+                  : ' · ' + I18N.t('geo.errorStatus', { msg: lu.error });
+    }
+    return '<div>' + escapeHtml(f.file) + ': ' + escapeHtml(st) + '</div>';
+  });
+  $('#geo-status').innerHTML = lines.join('');
+}
+
+async function updateGeodataNow() {
+  const btn = $('#btn-geo-update');
+  btn.disabled = true;
+  try {
+    const geo = await postJSON('/geodata/update', {});
+    renderGeoSettings(geo);
+    const failed = (geo.files ?? []).filter((f) => f.lastUpdate && !f.lastUpdate.ok);
+    if (failed.length) toast(I18N.t('geo.errorStatus', { msg: failed.map((f) => f.lastUpdate.error).join('; ') }), true);
+    else toast(I18N.t('toast.geoUpdated'));
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false;
 }
 
 function updateAuthVisibility() {
@@ -906,8 +953,18 @@ async function saveSettings() {
     logLevel: $('#set-log-level').value,
     dns,
   };
+  const geoBody = {
+    geoipUrl: $('#geo-geoip-url').value.trim(),
+    geositeUrl: $('#geo-geosite-url').value.trim(),
+    intervalHours: Number($('#geo-interval').value) || 48,
+    enabled: $('#geo-enabled').checked,
+  };
   try {
     await putJSON('/settings', body);
+    try {
+      const geo = await putJSON('/geodata', geoBody);
+      renderGeoSettings(geo);
+    } catch (e) { toast(e.message, true); }
     $('#settings-dialog').close();
     toast(I18N.t('toast.settingsSaved'));
     refreshStatus();
@@ -1070,6 +1127,7 @@ function init() {
   $('#btn-settings').onclick = openSettings;
   $('#btn-settings-cancel').onclick = () => $('#settings-dialog').close();
   $('#btn-settings-save').onclick = saveSettings;
+  $('#btn-geo-update').onclick = updateGeodataNow;
   $('#set-mixed-auth').onchange = updateAuthVisibility;
 
   $('#btn-logs').onclick = refreshLogs;

@@ -14,6 +14,7 @@ const I18N = {
       'status.exitedWithError': 'Xray завершился с ошибкой',
       'status.mixedInfo': 'Mixed-порт: {listen}:{port} (HTTP+SOCKS)',
       'app.version.title': 'Версия программы',
+      'xray.version.title': 'Версия ядра Xray',
 
       'btn.start': '▶ Запустить',
       'btn.start.title': 'Запустить выбранный профиль',
@@ -178,6 +179,18 @@ const I18N = {
       'settings.cancel': 'Отмена',
       'settings.save': 'Сохранить',
 
+      'geo.legend': 'Geo-данные (geoip.dat / geosite.dat)',
+      'geo.hint': 'Файлы хранятся в папке geodata\\ рядом с приложением; Xray берёт их оттуда.',
+      'geo.geoipUrl': 'Ссылка для скачивания geoip.dat',
+      'geo.geositeUrl': 'Ссылка для скачивания geosite.dat',
+      'geo.interval': 'Интервал обновления, часов',
+      'geo.enabled': 'Автообновление включено',
+      'geo.updateNow': 'Скачать сейчас',
+      'geo.missing': 'нет файла',
+      'geo.updatedAt': 'обновлён {time}',
+      'geo.errorStatus': 'ошибка: {msg}',
+      'toast.geoUpdated': 'Geo-данные обновлены',
+
       'nameDialog.title': 'Новый профиль',
       'nameDialog.nameLabel': 'Имя профиля (латиница, цифры, . _ -)',
       'nameDialog.create': 'Создать',
@@ -241,6 +254,7 @@ const I18N = {
       'status.exitedWithError': 'Xray exited with an error',
       'status.mixedInfo': 'Mixed port: {listen}:{port} (HTTP+SOCKS)',
       'app.version.title': 'Application version',
+      'xray.version.title': 'Xray core version',
 
       'btn.start': '▶ Start',
       'btn.start.title': 'Start the selected profile',
@@ -404,6 +418,18 @@ const I18N = {
       'settings.hint': 'Changing settings restarts the running Xray.',
       'settings.cancel': 'Cancel',
       'settings.save': 'Save',
+
+      'geo.legend': 'Geo data (geoip.dat / geosite.dat)',
+      'geo.hint': 'The files are stored in the geodata\\ folder next to the app; Xray reads them from there.',
+      'geo.geoipUrl': 'Download URL for geoip.dat',
+      'geo.geositeUrl': 'Download URL for geosite.dat',
+      'geo.interval': 'Update interval, hours',
+      'geo.enabled': 'Auto-update enabled',
+      'geo.updateNow': 'Download now',
+      'geo.missing': 'file missing',
+      'geo.updatedAt': 'updated {time}',
+      'geo.errorStatus': 'error: {msg}',
+      'toast.geoUpdated': 'Geo data updated',
 
       'nameDialog.title': 'New profile',
       'nameDialog.nameLabel': 'Profile name (latin, digits, . _ -)',

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"xraygoui/internal/config"
+	"xraygoui/internal/geodata"
 	"xraygoui/internal/runner"
 	"xraygoui/internal/server"
 	"xraygoui/internal/version"
@@ -86,7 +87,19 @@ func main() {
 	}
 
 	rn := runner.New(xrayExe)
-	srv := server.New(store, rn, xrayExe, webDir)
+
+	// Dedicated folder for geoip.dat / geosite.dat (downloaded and
+	// refreshed by the geodata manager; existing files are migrated from
+	// the Xray folder).
+	geoDir := filepath.Join(root, "geodata")
+	geo, err := geodata.NewManager(dataDir, geoDir, filepath.Dir(xrayExe))
+	if err != nil {
+		log.Fatalf("не удалось создать папку geo-данных: %v", err)
+	}
+	rn.SetAssetDir(geoDir)
+	geo.Start()
+
+	srv := server.New(store, rn, xrayExe, webDir, geo)
 
 	addr := fmt.Sprintf("127.0.0.1:%d", settings.WebPort)
 	url := fmt.Sprintf("http://%s/", addr)

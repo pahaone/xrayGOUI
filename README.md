@@ -9,7 +9,8 @@ A portable web interface for configuring and running [Xray](https://xtls.github.
 - **Portable**: all data is stored in the `data\` folder next to the executable. Nothing is written to `%APPDATA%`.
 - **Mixed port**: Xray runs with a socks-inbound that accepts both HTTP and SOCKS proxies on a single port (default `127.0.0.1:10808`).
 - **Routing**: the 🔀 button in the header opens the routing dialog — the traffic-splitting rules are global and shared by all profiles: block, send direct, or route through the proxy server, filtered by domains, exact domains, `geosite.dat` / `geoip.dat` tags, IP/CIDR, ports, protocols and network. Domain resolution strategy — `AsIs` / `IPIfNonMatch` / `IPOnDemand`. Two built-in preset rules are added by default (marked with a "preset" badge): private IP addresses and BitTorrent traffic — direct; edit, disable or delete them like ordinary rules. Saving the rules regenerates the configs of all profiles and restarts Xray if it is running.
-- **Versioning**: semantic `MAJOR.MINOR.PATCH` versions; the version is shown in the UI header and available via `xraygoui.exe -version` and `GET /api/status`. See [VERSIONING.md](VERSIONING.md).
+- **Geo data**: `geoip.dat` / `geosite.dat` are stored in the dedicated `geodata\` folder and are downloaded/refreshed automatically (preset links from the v2rayA/dist-v2ray-rules-dat repository, update interval 48 hours by default; the URLs, the interval and auto-update can be configured in the settings dialog ⚙). Pre-existing files in the `Xray\` folder are migrated on the first start; Xray reads the files from `geodata\` via the `xray.location.asset` environment variable.
+- **Versioning**: semantic `MAJOR.MINOR.PATCH` versions; the app version and the Xray core version (detected via `xray version`) are shown as badges in the UI header and available via `xraygoui.exe -version` and `GET /api/status` (`version` and `xrayVersion` fields). See [VERSIONING.md](VERSIONING.md).
 
 ## Requirement: Xray must be downloaded separately
 
@@ -25,9 +26,13 @@ least the following files are present:
 ```
 Xray\
 ├── xray.exe        — the Xray binary (mandatory)
-├── geoip.dat       — recommended (for routing rules with geoip fields)
-└── geosite.dat     — recommended (for routing rules with geosite fields)
+├── geoip.dat       — optional (migrated to geodata\ on the first start)
+└── geosite.dat     — optional (migrated to geodata\ on the first start)
 ```
+
+The geo files are no longer required here: the application downloads and
+refreshes them into the `geodata\` folder automatically (see the settings
+dialog).
 
 If `Xray\xray.exe` is missing, the application will not start and will report:
 `Xray не найден` ("Xray not found"). The `Xray\` folder is excluded from git
@@ -38,10 +43,12 @@ If `Xray\xray.exe` is missing, the application will not start and will report:
 ```
 xrayGOUI\
 ├── xraygoui.exe        — the GUI (web server)
-├── Xray\               — Xray binary + geoip.dat / geosite.dat
+├── Xray\               — Xray binary (+ geoip.dat / geosite.dat, migrated to geodata\)
+├── geodata\            — geoip.dat / geosite.dat (downloaded automatically)
 ├── web\                — frontend (index.html, app.js, style.css)
 ├── data\               — application data (created automatically)
 │   ├── settings.json   — global settings (mixed port, DNS, auth)
+│   ├── geodata.json    — geo data download settings (URLs, interval)
 │   └── profiles\<name> — profiles: profile.json, config.json, access.log, error.log
 ├── stop.cmd / stop.ps1 — scripts that stop Xray and xrayGOUI
 ├── cmd\xraygoui\       — entry point

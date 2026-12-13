@@ -2,10 +2,13 @@
 package runner
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -21,16 +24,30 @@ var (
 type Runner struct {
 	mu         sync.Mutex
 	exe        string
+	assetDir   string
 	cmd        *exec.Cmd
 	profile    string
 	configPath string
 	startedAt  time.Time
 	lastExit   string
 	stopping   bool
+
+	verMu       sync.Mutex
+	xrayVersion string    // cached result of the "xray version" detection
+	verAttempt  time.Time // last failed detection attempt (throttling)
 }
 
 // New creates a Runner for the given Xray executable.
 func New(exe string) *Runner { return &Runner{exe: exe} }
+
+// SetAssetDir sets the folder with the geo data files (geoip.dat /
+// geosite.dat). Xray receives it via the xray.location.asset environment
+// variable, so the files do not need to sit next to the executable.
+func (r *Runner) SetAssetDir(dir string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.assetDir = dir
+}
 
 // Start launches Xray with the given configuration file.
 func (r *Runner) Start(profile, configPath string) error {
@@ -41,6 +58,11 @@ func (r *Runner) Start(profile, configPath string) error {
 	}
 	cmd := exec.Command(r.exe, "run", "-c", configPath)
 	cmd.Dir = filepath.Dir(r.exe) // so that xray finds geoip.dat/geosite.dat next to itself
+	if r.assetDir != "" {
+		if _, err := os.Stat(r.assetDir); err == nil {
+			cmd.Env = append(os.Environ(), "xray.location.asset="+r.assetDir)
+		}
+	}
 	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("не удалось запустить Xray: %w", err)
@@ -114,4 +136,57 @@ func (r *Runner) Status() Status {
 		st.StartedAt = r.startedAt
 	}
 	return st
+}
+
+// versionDetectTimeout limits how long the "xray version" call may take.
+const versionDetectTimeout = 5 * time.Second
+
+// versionRetryInterval is the pause between repeated detection attempts
+// after a failure, so a broken executable is not probed on every request.
+const versionRetryInterval = time.Minute
+
+// XrayVersion returns the Xray core version, detected by running
+// "xray version" once (the result is cached). An empty string means the
+// version could not be determined.
+func (r *Runner) XrayVersion() string {
+	r.verMu.Lock()
+	if r.xrayVersion != "" {
+		v := r.xrayVersion
+		r.verMu.Unlock()
+		return v
+	}
+	if !r.verAttempt.IsZero() && time.Since(r.verAttempt) < versionRetryInterval {
+		r.verMu.Unlock()
+		return ""
+	}
+	r.verAttempt = time.Now()
+	r.verMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), versionDetectTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, r.exe, "version")
+	cmd.Dir = filepath.Dir(r.exe)
+	hideWindow(cmd)
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	v := parseXrayVersion(string(out))
+	if v != "" {
+		r.verMu.Lock()
+		r.xrayVersion = v
+		r.verMu.Unlock()
+	}
+	return v
+}
+
+// parseXrayVersion extracts the version number from the first line of the
+// "xray version" output, e.g. "Xray 26.11.9 (Xray, Penetrates Everything.) ...".
+func parseXrayVersion(out string) string {
+	line, _, _ := strings.Cut(out, "\n")
+	fields := strings.Fields(line)
+	if len(fields) >= 2 && strings.EqualFold(fields[0], "Xray") {
+		return fields[1]
+	}
+	return ""
 }

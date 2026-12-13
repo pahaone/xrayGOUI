@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"xraygoui/internal/config"
+	"xraygoui/internal/geodata"
 	"xraygoui/internal/proxy"
 	"xraygoui/internal/runner"
 	"xraygoui/internal/subscription"
@@ -20,21 +21,27 @@ type Server struct {
 	webDir string
 	proxy  proxy.Controller
 	subs   *subscription.Manager
+	geo    *geodata.Manager
 }
 
 // New creates the server and starts the subscription background updater.
-func New(store *config.Store, rn *runner.Runner, exe, webDir string) *Server {
+func New(store *config.Store, rn *runner.Runner, exe, webDir string, geo *geodata.Manager) *Server {
 	s := &Server{
 		store:  store,
 		runner: rn,
 		exe:    exe,
 		webDir: webDir,
 		proxy:  proxy.NewController(),
+		geo:    geo,
 	}
 	s.subs = subscription.NewManager(store.DataDir(), store)
 	s.subs.IsRunning = func(name string) bool { return rn.CurrentProfile() == name }
 	s.subs.OnProfileChanged = s.restartIfRunning
 	s.subs.Start()
+	// Picking up freshly downloaded geo files requires an Xray restart.
+	if geo != nil {
+		geo.OnUpdated = func() { s.restartIfRunning(s.runner.CurrentProfile()) }
+	}
 	return s
 }
 
@@ -65,6 +72,9 @@ func (s *Server) Router() http.Handler {
 	mux.HandleFunc("PUT /api/subscriptions/{id}", s.handleUpdateSubscription)
 	mux.HandleFunc("DELETE /api/subscriptions/{id}", s.handleDeleteSubscription)
 	mux.HandleFunc("POST /api/subscriptions/{id}/update", s.handleSyncSubscription)
+	mux.HandleFunc("GET /api/geodata", s.handleGetGeodata)
+	mux.HandleFunc("PUT /api/geodata", s.handlePutGeodata)
+	mux.HandleFunc("POST /api/geodata/update", s.handleUpdateGeodata)
 	mux.Handle("/", http.FileServer(http.Dir(s.webDir)))
 	return mux
 }

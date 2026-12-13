@@ -31,7 +31,7 @@ PS G:\programming\xrayGOUI> .\bump_version.ps1 -Minor
 
 ## Where the version is displayed
 
-- **Web interface** — a badge in the header next to the «xrayGOUI» title (the data comes from `GET /api/status`, the `version` field).
+- **Web interface** — a badge in the header next to the «xrayGOUI» title (the data comes from `GET /api/status`, the `version` field). A second badge next to it shows the Xray core version (the `xrayVersion` field, detected by running `xray version`).
 - **Command line** — `xraygoui.exe -version` prints `xrayGOUI <version>` and exits.
 - **Startup log** — the line `xrayGOUI <version>: web interface is available at ...`.
 

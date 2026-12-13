@@ -8,7 +8,7 @@
 </head>
 <body>
   <header>
-    <div class="brand">xray<span>GO</span>UI <span id="app-version" class="app-version" data-i18n-title="app.version.title"></span></div>
+    <div class="brand">xray<span>GO</span>UI <span id="app-version" class="app-version" data-i18n-title="app.version.title"></span><span id="xray-version" class="app-version" data-i18n-title="xray.version.title"></span></div>
     <div class="status-line">
       <span id="status-dot" class="dot"></span>
       <span id="status-text" data-i18n="status.loading">Загрузка…</span>
@@ -126,6 +126,24 @@
           <input type="text" id="set-dns" placeholder="8.8.8.8, 1.1.1.1">
         </label>
       </div>
+      <fieldset class="geo-fieldset">
+        <legend data-i18n="geo.legend">Geo-данные (geoip.dat / geosite.dat)</legend>
+        <p class="hint" data-i18n="geo.hint">Файлы хранятся в папке geodata\ рядом с приложением; Xray берёт их оттуда.</p>
+        <label class="wide"><span data-i18n="geo.geoipUrl">Ссылка для скачивания geoip.dat</span>
+          <input type="text" id="geo-geoip-url" spellcheck="false">
+        </label>
+        <label class="wide"><span data-i18n="geo.geositeUrl">Ссылка для скачивания geosite.dat</span>
+          <input type="text" id="geo-geosite-url" spellcheck="false">
+        </label>
+        <div class="grid2">
+          <label><span data-i18n="geo.interval">Интервал обновления, часов</span>
+            <input type="number" id="geo-interval" min="1" max="8760" value="48">
+          </label>
+          <label class="checkbox"><input type="checkbox" id="geo-enabled" checked> <span data-i18n="geo.enabled">Автообновление включено</span></label>
+        </div>
+        <div id="geo-status" class="geo-status"></div>
+        <button type="button" id="btn-geo-update" class="btn small" data-i18n="geo.updateNow">Скачать сейчас</button>
+      </fieldset>
       <p class="hint" data-i18n="settings.hint">При изменении настроек запущенный Xray будет перезапущен.</p>
       <div class="dialog-actions">
         <button type="button" id="btn-settings-cancel" class="btn" data-i18n="settings.cancel">Отмена</button>

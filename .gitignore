@@ -19,6 +19,10 @@ xray-src/
 # Application runtime data (settings, profiles, logs)
 data/
 
+# Downloaded geo data files (geoip.dat / geosite.dat); root folder only,
+# so the internal/geodata Go package stays tracked
+/geodata/
+
 # Misc
 testConnect.txt
 

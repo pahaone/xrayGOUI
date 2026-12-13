@@ -193,6 +193,9 @@ fieldset {
 }
 legend { color: var(--muted); font-size: 12px; text-transform: uppercase; padding: 0 6px; }
 
+.geo-fieldset { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.geo-status { font-size: 12px; color: var(--muted); line-height: 1.6; word-break: break-all; }
+
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
 .grid2 .wide { grid-column: 1 / -1; }
 
