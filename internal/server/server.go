@@ -9,6 +9,7 @@ import (
 	"xraygoui/internal/config"
 	"xraygoui/internal/proxy"
 	"xraygoui/internal/runner"
+	"xraygoui/internal/subscription"
 )
 
 // Server is the application HTTP server.
@@ -18,11 +19,23 @@ type Server struct {
 	exe    string
 	webDir string
 	proxy  proxy.Controller
+	subs   *subscription.Manager
 }
 
-// New creates the server.
+// New creates the server and starts the subscription background updater.
 func New(store *config.Store, rn *runner.Runner, exe, webDir string) *Server {
-	return &Server{store: store, runner: rn, exe: exe, webDir: webDir, proxy: proxy.NewController()}
+	s := &Server{
+		store:  store,
+		runner: rn,
+		exe:    exe,
+		webDir: webDir,
+		proxy:  proxy.NewController(),
+	}
+	s.subs = subscription.NewManager(store.DataDir(), store)
+	s.subs.IsRunning = func(name string) bool { return rn.CurrentProfile() == name }
+	s.subs.OnProfileChanged = s.restartIfRunning
+	s.subs.Start()
+	return s
 }
 
 // Router returns an http.Handler with all routes.
@@ -45,6 +58,11 @@ func (s *Server) Router() http.Handler {
 	mux.HandleFunc("GET /api/logs", s.handleLogs)
 	mux.HandleFunc("GET /api/systemproxy", s.handleGetProxy)
 	mux.HandleFunc("POST /api/systemproxy", s.handleSetProxy)
+	mux.HandleFunc("GET /api/subscriptions", s.handleListSubscriptions)
+	mux.HandleFunc("POST /api/subscriptions", s.handleCreateSubscription)
+	mux.HandleFunc("PUT /api/subscriptions/{id}", s.handleUpdateSubscription)
+	mux.HandleFunc("DELETE /api/subscriptions/{id}", s.handleDeleteSubscription)
+	mux.HandleFunc("POST /api/subscriptions/{id}/update", s.handleSyncSubscription)
 	mux.Handle("/", http.FileServer(http.Dir(s.webDir)))
 	return mux
 }

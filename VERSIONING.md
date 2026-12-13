@@ -1,45 +1,45 @@
-# Система версий xrayGOUI
+# xrayGOUI Versioning System
 
-Проект использует семантическое версионирование: **MAJOR.MINOR.PATCH** (например, `1.1.0`).
+The project uses semantic versioning: **MAJOR.MINOR.PATCH** (e.g., `1.1.0`).
 
-## Где хранится версия
+## Where the version is stored
 
-Единственный источник истины — файл [`internal/version/VERSION`](internal/version/VERSION).
-Пакет `internal/version` встраивает этот файл в бинарник через `go:embed`,
-поэтому версия в собранном `xraygoui.exe` всегда совпадает с версией в исходниках —
-никаких `-ldflags` при сборке не нужно.
+The single source of truth is the file [`internal/version/VERSION`](internal/version/VERSION).
+The `internal/version` package embeds this file into the binary via `go:embed`,
+so the version in the built `xraygoui.exe` always matches the version in the sources —
+no `-ldflags` are needed when building.
 
-## Правила повышения
+## Bump rules
 
-**Версия повышается после каждой завершённой задачи.** Тип повышения выбирается по содержанию задачи:
+**The version must be bumped after every completed task.** The bump type is chosen based on the nature of the task:
 
-| Изменение | Что повышать | Команда |
+| Change | What to bump | Command |
 |---|---|---|
-| Исправление ошибки, мелкое изменение, рефакторинг | PATCH | `.\bump_version.ps1` |
-| Новая возможность, новая функция интерфейса/API | MINOR | `.\bump_version.ps1 -Minor` |
-| Несовместимые изменения (формат settings.json, профилей, API) | MAJOR | `.\bump_version.ps1 -Major` |
+| Bug fix, minor change, refactoring | PATCH | `.\bump_version.ps1` |
+| New feature, new UI/API functionality | MINOR | `.\bump_version.ps1 -Minor` |
+| Breaking changes (settings.json, profile, or API format) | MAJOR | `.\bump_version.ps1 -Major` |
 
-При повышении MAJOR и MINOR младшие разряды сбрасываются в ноль
-(1.4.2 → 2.0.0 или 1.5.0).
+When bumping MAJOR and MINOR, the lower digits are reset to zero
+(1.4.2 → 2.0.0 or 1.5.0).
 
-Скрипт запускается из корня проекта и печатает результат, например:
+The script is run from the project root and prints the result, for example:
 
 ```
 PS G:\programming\xrayGOUI> .\bump_version.ps1 -Minor
 1.0.0 -> 1.1.0
 ```
 
-## Где отображается версия
+## Where the version is displayed
 
-- **Веб-интерфейс** — бейдж в шапке рядом с названием «xrayGOUI» (данные приходят из `GET /api/status`, поле `version`).
-- **Командная строка** — `xraygoui.exe -version` печатает `xrayGOUI <версия>` и выходит.
-- **Лог запуска** — строка `xrayGOUI <версия>: веб-интерфейс доступен по адресу ...`.
+- **Web interface** — a badge in the header next to the «xrayGOUI» title (the data comes from `GET /api/status`, the `version` field).
+- **Command line** — `xraygoui.exe -version` prints `xrayGOUI <version>` and exits.
+- **Startup log** — the line `xrayGOUI <version>: web interface is available at ...`.
 
-## Сборка
+## Building
 
-Версия попадает в сборку автоматически:
+The version is included into the build automatically:
 
 ```powershell
-go build -o xraygoui.exe ./cmd/xraygoui   # обычная сборка
-go run ./cmd/distbuild                     # дистрибутив в dist/
+go build -o xraygoui.exe ./cmd/xraygoui   # regular build
+go run ./cmd/distbuild                     # distribution into dist/
 ```

@@ -14,6 +14,8 @@
       <span id="status-text" data-i18n="status.loading">Загрузка…</span>
     </div>
     <div class="toolbar">
+      <span id="mixed-info" class="mixed-info"></span>
+      <span class="sep"></span>
       <button id="btn-start" class="btn primary" data-i18n="btn.start" data-i18n-title="btn.start.title">▶ Запустить</button>
       <button id="btn-stop" class="btn danger" data-i18n="btn.stop" data-i18n-title="btn.stop.title">■ Стоп</button>
       <button id="btn-restart" class="btn" data-i18n-title="btn.restart.title">⟳</button>
@@ -35,13 +37,15 @@
       <div class="side-title">
         <span data-i18n="side.profiles">Профили</span>
         <span class="side-btns">
+          <button id="btn-subs" class="btn small" data-i18n-title="side.subs.title">🔗</button>
           <button id="btn-import" class="btn small" data-i18n-title="side.import.title">📋</button>
           <button id="btn-add" class="btn small" data-i18n-title="side.add.title">+</button>
         </span>
       </div>
       <ul id="profile-list" class="profiles"></ul>
-      <div class="side-foot" id="mixed-info"></div>
     </aside>
+
+    <div id="side-resizer" class="side-resizer" data-i18n-title="side.resize" title="Потяните, чтобы изменить ширину"></div>
 
     <section id="editor">
       <div id="editor-empty" class="empty" data-i18n="editor.empty">Выберите профиль слева или создайте новый</div>
@@ -152,6 +156,34 @@
       <div class="dialog-actions">
         <button type="button" id="btn-import-cancel" class="btn" data-i18n="importDialog.cancel">Отмена</button>
         <button type="button" id="btn-import-ok" class="btn primary" data-i18n="importDialog.import">Импортировать</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="subs-dialog">
+    <form id="subs-form" onsubmit="return false">
+      <h2 data-i18n="subs.title">Подписки</h2>
+      <ul id="subs-list" class="subs-list"></ul>
+      <div class="subs-add">
+        <label><span data-i18n="subs.urlLabel">URL подписки</span>
+          <input type="text" id="sub-url" spellcheck="false" placeholder="https://example.com:3093/00001sub/abcd" data-i18n-placeholder="subs.urlPlaceholder">
+        </label>
+        <div class="grid2">
+          <label><span data-i18n="subs.nameLabel">Имя</span>
+            <input type="text" id="sub-name" maxlength="64" placeholder="my-vpn">
+          </label>
+          <label><span data-i18n="subs.intervalLabel">Интервал обновления, часов</span>
+            <input type="number" id="sub-interval" min="1" max="8760" value="24">
+          </label>
+        </div>
+        <label><span data-i18n="subs.uaLabel">User-Agent (необязательно)</span>
+          <input type="text" id="sub-ua" spellcheck="false" placeholder="">
+        </label>
+        <label class="checkbox"><input type="checkbox" id="sub-enabled" checked> <span data-i18n="subs.enabled">Автообновление включено</span></label>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="btn-subs-cancel" class="btn" data-i18n="subs.close">Закрыть</button>
+        <button type="button" id="btn-subs-ok" class="btn primary" data-i18n="subs.add">Добавить</button>
       </div>
     </form>
   </dialog>

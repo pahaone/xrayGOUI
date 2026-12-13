@@ -24,7 +24,7 @@ func ParseShareLink(link string) (string, map[string]any, error) {
 	// The fragment carries the suggested profile name.
 	name := ""
 	if i := strings.Index(link, "#"); i >= 0 {
-		name = sanitizeProfileName(link[i+1:])
+		name = SanitizeProfileName(link[i+1:])
 		link = link[:i]
 	}
 	scheme, rest, ok := strings.Cut(link, "://")
@@ -52,10 +52,10 @@ func ParseShareLink(link string) (string, map[string]any, error) {
 	return name, ob, nil
 }
 
-// sanitizeProfileName percent-decodes a link fragment and keeps only the
+// SanitizeProfileName percent-decodes a link fragment and keeps only the
 // leading characters allowed in a profile name (see validateName), so that
 // fragments like "name?serverDescription=Y2Ru" yield "name".
-func sanitizeProfileName(fragment string) string {
+func SanitizeProfileName(fragment string) string {
 	if decoded, err := url.PathUnescape(fragment); err == nil {
 		fragment = decoded
 	}
@@ -213,7 +213,7 @@ func buildLinkStreamSettings(q url.Values) map[string]any {
 // parseVmess parses a vmess:// link: the part after the scheme is the
 // base64-encoded JSON object (add, port, id, aid, net, tls, sni, path, ...).
 func parseVmess(rest string) (map[string]any, error) {
-	data, err := decodeBase64Flexible(rest)
+	data, err := DecodeBase64Flexible(rest)
 	if err != nil {
 		return nil, fmt.Errorf("некорректная base64-часть vmess-ссылки")
 	}
@@ -282,7 +282,7 @@ func parseShadowsocks(rest string) (map[string]any, error) {
 
 	if i := strings.LastIndex(rest, "@"); i >= 0 {
 		// SIP002: the credentials are base64-encoded in the userinfo.
-		cred, err := decodeBase64Flexible(rest[:i])
+		cred, err := DecodeBase64Flexible(rest[:i])
 		if err != nil {
 			return nil, fmt.Errorf("некорректная base64-часть ss-ссылки")
 		}
@@ -293,7 +293,7 @@ func parseShadowsocks(rest string) (map[string]any, error) {
 		}
 	} else {
 		// Legacy: the whole "method:password@host:port" is base64-encoded.
-		cred, err := decodeBase64Flexible(rest)
+		cred, err := DecodeBase64Flexible(rest)
 		if err != nil {
 			return nil, fmt.Errorf("некорректная base64-часть ss-ссылки")
 		}
@@ -476,9 +476,9 @@ func splitLinkAddr(s string) (string, int, error) {
 	return host, port, nil
 }
 
-// decodeBase64Flexible decodes a base64 string in any of the common
+// DecodeBase64Flexible decodes a base64 string in any of the common
 // encodings (standard/URL alphabet, with or without padding).
-func decodeBase64Flexible(s string) ([]byte, error) {
+func DecodeBase64Flexible(s string) ([]byte, error) {
 	s = strings.TrimSpace(s)
 	for _, enc := range []*base64.Encoding{
 		base64.StdEncoding, base64.URLEncoding,

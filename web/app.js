@@ -106,7 +106,11 @@ async function loadProfiles() {
 function renderProfiles() {
   const ul = $('#profile-list');
   ul.innerHTML = '';
-  for (const p of state.profiles) {
+  // Two separate groups: manually created profiles and subscription profiles.
+  const manual = state.profiles.filter((p) => !p.sub);
+  const fromSubs = state.profiles.filter((p) => p.sub);
+
+  const addItem = (p) => {
     const li = document.createElement('li');
     if (state.current && state.current.name === p.name) li.classList.add('active');
     const running = state.status && state.status.runner.running &&
@@ -118,6 +122,49 @@ function renderProfiles() {
       `<span class="badge">${escapeHtml(I18N.t(PROTOCOLS[proto] ?? proto))}</span>`;
     li.onclick = () => selectProfile(p.name);
     ul.appendChild(li);
+  };
+
+  const addGroup = (titleKey, count) => {
+    const li = document.createElement('li');
+    li.className = 'side-group';
+    li.textContent = I18N.t(titleKey) + ' (' + count + ')';
+    ul.appendChild(li);
+  };
+
+  if (manual.length) {
+    addGroup('side.groupManual', manual.length);
+    manual.forEach(addItem);
+  }
+  if (fromSubs.length) {
+    addGroup('side.groupSub', fromSubs.length);
+    // With several subscriptions the profiles are additionally grouped by
+    // the subscription that created them; a single subscription needs no
+    // extra subheadings.
+    const groups = [];
+    const byName = new Map();
+    for (const p of fromSubs) {
+      const key = p.subName || '';
+      if (!byName.has(key)) {
+        const g = { name: key, items: [] };
+        byName.set(key, g);
+        groups.push(g);
+      }
+      byName.get(key).items.push(p);
+    }
+    const addSubGroup = (name, count) => {
+      const li = document.createElement('li');
+      li.className = 'side-subgroup';
+      li.textContent = '🔗 ' + (name || '—') + ' (' + count + ')';
+      ul.appendChild(li);
+    };
+    if (groups.length > 1) {
+      for (const g of groups) {
+        addSubGroup(g.name, g.items.length);
+        g.items.forEach(addItem);
+      }
+    } else {
+      fromSubs.forEach(addItem);
+    }
   }
 }
 
@@ -181,6 +228,118 @@ async function importProfile() {
     renderForm();
     refreshStatus();
     toast(I18N.t('toast.profileCreated', { name: created.name }));
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---------- subscriptions ----------
+
+const subsState = { list: [], editingId: null };
+
+async function openSubsDialog() {
+  resetSubForm();
+  $('#subs-dialog').showModal();
+  await loadSubscriptions();
+}
+
+async function loadSubscriptions() {
+  try { subsState.list = await api('/subscriptions'); }
+  catch (e) { toast(e.message, true); return; }
+  renderSubscriptions();
+}
+
+function renderSubscriptions() {
+  const ul = $('#subs-list');
+  ul.innerHTML = '';
+  for (const sub of subsState.list) {
+    const li = document.createElement('li');
+    const lu = sub.lastUpdate;
+    let status;
+    if (!lu) status = I18N.t('subs.never');
+    else if (!lu.ok) status = I18N.t('subs.errorStatus', { msg: lu.error });
+    else status = I18N.t('subs.updatedAt', { time: new Date(lu.at).toLocaleString() }) +
+      ' · ' + I18N.t('subs.profilesCount', { count: sub.profiles ?? 0 });
+    li.innerHTML =
+      `<div class="row"><b>${escapeHtml(sub.name)}</b>` +
+      (sub.enabled ? '' : ` <span class="badge">${escapeHtml(I18N.t('subs.disabled'))}</span>`) +
+      `<span class="spacer"></span>` +
+      `<button class="btn small" data-act="sync" title="${escapeHtml(I18N.t('subs.update'))}">⟳</button>` +
+      `<button class="btn small" data-act="edit" title="${escapeHtml(I18N.t('subs.edit'))}">✎</button>` +
+      `<button class="btn small danger" data-act="del" title="${escapeHtml(I18N.t('subs.delete'))}">🗑</button></div>` +
+      `<div class="url" title="${escapeHtml(sub.url)}">${escapeHtml(sub.url)}</div>` +
+      `<div class="status${lu && !lu.ok ? ' error' : ''}">${escapeHtml(status)}</div>`;
+    li.querySelector('[data-act="sync"]').onclick = () => syncSubscription(sub.id);
+    li.querySelector('[data-act="edit"]').onclick = () => editSubscription(sub);
+    li.querySelector('[data-act="del"]').onclick = () => deleteSubscription(sub.id);
+    ul.appendChild(li);
+  }
+}
+
+function resetSubForm() {
+  subsState.editingId = null;
+  $('#sub-url').value = '';
+  $('#sub-name').value = '';
+  $('#sub-interval').value = 24;
+  $('#sub-ua').value = '';
+  $('#sub-enabled').checked = true;
+  $('#btn-subs-ok').textContent = I18N.t('subs.add');
+}
+
+function editSubscription(sub) {
+  subsState.editingId = sub.id;
+  $('#sub-url').value = sub.url;
+  $('#sub-name').value = sub.name;
+  $('#sub-interval').value = sub.intervalHours;
+  $('#sub-ua').value = sub.userAgent ?? '';
+  $('#sub-enabled').checked = !!sub.enabled;
+  $('#btn-subs-ok').textContent = I18N.t('subs.save');
+}
+
+function toastSubResult(sub) {
+  const lu = sub && sub.lastUpdate;
+  if (lu && !lu.ok) toast(I18N.t('toast.subUpdateFailed', { msg: lu.error }), true);
+  else toast(I18N.t('toast.subUpdated', { count: lu ? lu.count : 0 }));
+}
+
+async function saveSubscription() {
+  const url = $('#sub-url').value.trim();
+  if (!url) { toast(I18N.t('toast.needSubUrl'), true); return; }
+  const body = {
+    url,
+    name: $('#sub-name').value.trim(),
+    intervalHours: Number($('#sub-interval').value) || 24,
+    userAgent: $('#sub-ua').value.trim(),
+    enabled: $('#sub-enabled').checked,
+  };
+  try {
+    const sub = subsState.editingId
+      ? await putJSON('/subscriptions/' + encodeURIComponent(subsState.editingId), body)
+      : await postJSON('/subscriptions', body);
+    resetSubForm();
+    toastSubResult(sub);
+    await loadSubscriptions();
+    await loadProfiles();
+    refreshStatus();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function syncSubscription(id) {
+  try {
+    const sub = await postJSON('/subscriptions/' + encodeURIComponent(id) + '/update', {});
+    toastSubResult(sub);
+    await loadSubscriptions();
+    await loadProfiles();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function deleteSubscription(id) {
+  if (!confirm(I18N.t('confirm.deleteSub'))) return;
+  try {
+    await api('/subscriptions/' + encodeURIComponent(id) + '?deleteProfiles=1', { method: 'DELETE' });
+    if (subsState.editingId === id) resetSubForm();
+    toast(I18N.t('toast.subDeleted'));
+    await loadSubscriptions();
+    await loadProfiles();
+    refreshStatus();
   } catch (e) { toast(e.message, true); }
 }
 
@@ -651,6 +810,44 @@ function initLogsResizer() {
   });
 }
 
+// initSideResizer enables dragging the right edge of the profiles panel to
+// resize it. The chosen width is persisted in localStorage('sideWidth').
+function initSideResizer() {
+  const aside = document.querySelector('aside');
+  const handle = $('#side-resizer');
+  const MIN_W = 150;
+  const maxW = () => Math.floor(window.innerWidth * 0.5);
+
+  // Restore a previously saved width, clamped to the allowed range.
+  const saved = parseInt(localStorage.getItem('sideWidth'), 10);
+  if (!isNaN(saved)) aside.style.width = Math.min(Math.max(saved, MIN_W), maxW()) + 'px';
+
+  window.addEventListener('resize', () => {
+    const w = parseInt(aside.style.width, 10) || 230;
+    if (w > maxW()) aside.style.width = maxW() + 'px';
+  });
+
+  handle.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = aside.getBoundingClientRect().width;
+    document.body.classList.add('resizing-side');
+
+    const onMove = (ev) => {
+      const w = Math.min(Math.max(startW + ev.clientX - startX, MIN_W), maxW());
+      aside.style.width = w + 'px';
+    };
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.body.classList.remove('resizing-side');
+      localStorage.setItem('sideWidth', parseInt(aside.style.width, 10));
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  });
+}
+
 async function refreshLogs() {
   const target = document.querySelector('input[name="logfile"]:checked').value;
   const profile = (state.status && state.status.runner.running && state.status.runner.profile) ||
@@ -675,6 +872,10 @@ function onLangChange(lang) {
     // Preserve unsaved input values before rebuilding the form.
     if (state.editMode === 'form') collectForm();
     renderForm();
+  }
+  if ($('#subs-dialog').open) {
+    renderSubscriptions();
+    $('#btn-subs-ok').textContent = I18N.t(subsState.editingId ? 'subs.save' : 'subs.add');
   }
   refreshStatus();
   refreshLogs();
@@ -709,6 +910,10 @@ function init() {
   $('#btn-import-cancel').onclick = () => $('#import-dialog').close();
   $('#btn-import-ok').onclick = importProfile;
 
+  $('#btn-subs').onclick = openSubsDialog;
+  $('#btn-subs-cancel').onclick = () => $('#subs-dialog').close();
+  $('#btn-subs-ok').onclick = saveSubscription;
+
   $('#btn-settings').onclick = openSettings;
   $('#btn-settings-cancel').onclick = () => $('#settings-dialog').close();
   $('#btn-settings-save').onclick = saveSettings;
@@ -717,6 +922,7 @@ function init() {
   $('#btn-logs').onclick = refreshLogs;
   document.querySelectorAll('input[name="logfile"]').forEach((r) => { r.onchange = refreshLogs; });
   initLogsResizer();
+  initSideResizer();
 
   $('#lang-select').value = I18N.lang;
   $('#lang-select').onchange = (e) => onLangChange(e.target.value);

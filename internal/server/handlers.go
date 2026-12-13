@@ -120,10 +120,19 @@ func (s *Server) handleListProfiles(w http.ResponseWriter, _ *http.Request) {
 	}
 	items := make([]map[string]any, 0, len(list))
 	for _, p := range list {
-		items = append(items, map[string]any{
+		item := map[string]any{
 			"name":     p.Name,
 			"protocol": config.OutboundProtocol(p.Outbound),
-		})
+			"sub":      false,
+			"subName":  "",
+			"subId":    "",
+		}
+		if src := s.subs.ProfileSourceOf(p.Name); src != nil {
+			item["sub"] = true
+			item["subName"] = src.SubscriptionName
+			item["subId"] = src.SubscriptionID
+		}
+		items = append(items, item)
 	}
 	writeJSON(w, http.StatusOK, items)
 }
