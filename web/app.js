@@ -745,8 +745,7 @@ function openSettings() {
 
 function updateAuthVisibility() {
   const isPass = $('#set-mixed-auth').value === 'password';
-  $('#set-user-label').classList.toggle('hidden', !isPass);
-  $('#set-pass-label').classList.toggle('hidden', !isPass);
+  $('#set-credentials').classList.toggle('hidden', !isPass);
 }
 
 async function saveSettings() {

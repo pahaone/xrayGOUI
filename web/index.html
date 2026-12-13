@@ -103,12 +103,14 @@
             <option value="password" data-i18n="settings.authPass">Логин и пароль</option>
           </select>
         </label>
-        <label id="set-user-label" class="hidden"><span data-i18n="settings.login">Логин</span>
-          <input type="text" id="set-mixed-user">
-        </label>
-        <label id="set-pass-label" class="hidden"><span data-i18n="settings.password">Пароль</span>
-          <input type="text" id="set-mixed-pass">
-        </label>
+        <div id="set-credentials" class="grid2 wide hidden">
+          <label><span data-i18n="settings.login">Логин</span>
+            <input type="text" id="set-mixed-user">
+          </label>
+          <label><span data-i18n="settings.password">Пароль</span>
+            <input type="text" id="set-mixed-pass">
+          </label>
+        </div>
         <label class="checkbox"><input type="checkbox" id="set-mixed-udp"> <span data-i18n="settings.udp">Поддержка UDP</span></label>
         <label><span data-i18n="settings.logLevel">Уровень логирования</span>
           <select id="set-log-level">
