@@ -25,6 +25,9 @@ type Settings struct {
 	MixedUDP    bool     `json:"mixedUdp"`
 	LogLevel    string   `json:"logLevel"` // debug | info | warning | error | none
 	DNS         []string `json:"dns,omitempty"`
+	// Routing holds the routing rules shared by all profiles (the "Routing"
+	// dialog). nil means the default preset rules are used.
+	Routing *RoutingSpec `json:"routing,omitempty"`
 }
 
 // DefaultSettings returns the default settings.
@@ -105,7 +108,8 @@ type OutboundSpec struct {
 
 // Profile is a named set of Xray settings. Outbound holds the raw Xray
 // outbound object (tag/protocol/settings/streamSettings/...); a nil map
-// means the "direct" protocol (no server).
+// means the "direct" protocol (no server). The routing rules are global
+// (Settings.Routing) and shared by all profiles.
 type Profile struct {
 	Name     string         `json:"name"`
 	Outbound map[string]any `json:"outbound"`

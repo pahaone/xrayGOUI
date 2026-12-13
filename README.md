@@ -8,6 +8,7 @@ A portable web interface for configuring and running [Xray](https://xtls.github.
 - **Frontend**: plain HTML/CSS/JS in the `web\` folder — served as-is, editable on the fly without rebuilding.
 - **Portable**: all data is stored in the `data\` folder next to the executable. Nothing is written to `%APPDATA%`.
 - **Mixed port**: Xray runs with a socks-inbound that accepts both HTTP and SOCKS proxies on a single port (default `127.0.0.1:10808`).
+- **Routing**: the 🔀 button in the header opens the routing dialog — the traffic-splitting rules are global and shared by all profiles: block, send direct, or route through the proxy server, filtered by domains, exact domains, `geosite.dat` / `geoip.dat` tags, IP/CIDR, ports, protocols and network. Domain resolution strategy — `AsIs` / `IPIfNonMatch` / `IPOnDemand`. Two built-in preset rules are added by default (marked with a "preset" badge): private IP addresses and BitTorrent traffic — direct; edit, disable or delete them like ordinary rules. Saving the rules regenerates the configs of all profiles and restarts Xray if it is running.
 - **Versioning**: semantic `MAJOR.MINOR.PATCH` versions; the version is shown in the UI header and available via `xraygoui.exe -version` and `GET /api/status`. See [VERSIONING.md](VERSIONING.md).
 
 ## Requirement: Xray must be downloaded separately

@@ -99,6 +99,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		MixedUDP:    st.MixedUDP,
 		LogLevel:    st.LogLevel,
 		DNS:         st.DNS,
+		Routing:     cur.Routing, // the routing rules are edited via /api/routing
 	}
 	if err := s.store.SaveSettings(&full); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -109,6 +110,48 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	_ = s.store.RegenerateConfigs()
 	s.restartIfRunning(s.runner.CurrentProfile())
 	writeJSON(w, http.StatusOK, full)
+}
+
+// handleGetRouting returns the effective global routing spec: the rules
+// stored in the settings, or the default preset rules when nothing is stored.
+func (s *Server) handleGetRouting(w http.ResponseWriter, _ *http.Request) {
+	st, err := s.store.LoadSettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	spec := st.Routing
+	if spec == nil {
+		spec = config.DefaultRoutingSpec()
+	}
+	writeJSON(w, http.StatusOK, spec)
+}
+
+// handlePutRouting saves the global routing rules (shared by all profiles);
+// it regenerates the profiles' config.json and restarts Xray if it is running.
+func (s *Server) handlePutRouting(w http.ResponseWriter, r *http.Request) {
+	var spec config.RoutingSpec
+	if err := decodeJSON(r, &spec); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if key := config.ValidateRoutingSpec(spec); key != "" {
+		writeError(w, http.StatusBadRequest, key)
+		return
+	}
+	st, err := s.store.LoadSettings()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	st.Routing = &spec
+	if err := s.store.SaveSettings(st); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	_ = s.store.RegenerateConfigs()
+	s.restartIfRunning(s.runner.CurrentProfile())
+	writeJSON(w, http.StatusOK, spec)
 }
 
 // handleListProfiles lists the profiles.
@@ -138,7 +181,8 @@ func (s *Server) handleListProfiles(w http.ResponseWriter, _ *http.Request) {
 }
 
 // profileView is the API representation of a profile: the raw Xray outbound
-// (for the JSON editor) plus the flat spec view (for the form).
+// (for the JSON editor) plus the flat spec view (for the form). The routing
+// rules are global (GET/PUT /api/routing) and not part of a profile.
 type profileView struct {
 	Name     string              `json:"name"`
 	Outbound map[string]any      `json:"outbound"`
@@ -179,8 +223,24 @@ func checkOutbound(o map[string]any) (string, map[string]string) {
 	return "", nil
 }
 
+// checkProxyRules validates a profile outbound against the global routing
+// rules; it returns an i18n error key (empty when valid). The "proxy" action
+// references the profile server outbound; a direct profile has no such
+// outbound and Xray would drop the matched traffic.
+func (s *Server) checkProxyRules(ob map[string]any) string {
+	st, err := s.store.LoadSettings()
+	if err != nil {
+		return ""
+	}
+	if config.RoutingSpecHasProxy(st.Routing) && ob == nil {
+		return "err.routingNoProxy"
+	}
+	return ""
+}
+
 // handleCreateProfile creates a profile. The body may carry either the raw
-// outbound ("outbound") or the flat form spec ("spec").
+// outbound ("outbound") or the flat form spec ("spec"). Routing rules are
+// global (see /api/routing), not part of a profile.
 func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name     string               `json:"name"`
@@ -213,6 +273,10 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, key, args)
 		return
 	}
+	if key := s.checkProxyRules(ob); key != "" {
+		writeError(w, http.StatusBadRequest, key)
+		return
+	}
 	p := &config.Profile{Name: body.Name, Outbound: ob}
 	if err := s.store.SaveProfile(p); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -239,6 +303,11 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "профиль не найден")
 		return
 	}
+	cur, err := s.store.GetProfile(name)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	var ob map[string]any
 	switch {
 	case body.Spec != nil:
@@ -247,11 +316,6 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		newOb := config.XrayFromSpec(*body.Spec)
-		cur, err := s.store.GetProfile(name)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
 		switch {
 		case newOb == nil:
 			ob = nil // direct: drop the server completely
@@ -270,6 +334,10 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	if key, args := checkOutbound(ob); key != "" {
 		writeError(w, http.StatusBadRequest, key, args)
+		return
+	}
+	if key := s.checkProxyRules(ob); key != "" {
+		writeError(w, http.StatusBadRequest, key)
 		return
 	}
 	p := &config.Profile{Name: name, Outbound: ob}

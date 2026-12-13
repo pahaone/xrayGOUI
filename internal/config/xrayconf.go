@@ -12,6 +12,7 @@ type XrayConfig struct {
 	Log       *XrayLog         `json:"log,omitempty"`
 	Inbounds  []XrayInbound    `json:"inbounds"`
 	Outbounds []map[string]any `json:"outbounds"`
+	Routing   map[string]any   `json:"routing,omitempty"`
 	DNS       *XrayDNS         `json:"dns,omitempty"`
 }
 
@@ -76,6 +77,23 @@ func BuildXrayConfig(p *Profile, st *Settings, accessLog, errorLog string) *Xray
 		"protocol": "freedom",
 		"settings": map[string]any{},
 	})
+	// Routing rules may reference the "block" tag; Xray resolves rule
+	// targets against the outbound list, so the blackhole outbound with
+	// that tag is added whenever a rule blocks traffic. The routing rules
+	// are global (shared by all profiles); a nil settings routing falls
+	// back to the default preset rules.
+	routingSpec := st.Routing
+	if routingSpec == nil {
+		routingSpec = DefaultRoutingSpec()
+	}
+	routing := BuildXrayRouting(routingSpec)
+	if RoutingNeedsBlock(routing) {
+		outbounds = append(outbounds, map[string]any{
+			"tag":      "block",
+			"protocol": "blackhole",
+			"settings": map[string]any{},
+		})
+	}
 
 	dns := st.DNS
 	if len(dns) == 0 {
@@ -90,6 +108,7 @@ func BuildXrayConfig(p *Profile, st *Settings, accessLog, errorLog string) *Xray
 		},
 		Inbounds:  []XrayInbound{in},
 		Outbounds: outbounds,
+		Routing:   routing,
 		DNS:       &XrayDNS{Servers: dns},
 	}
 }

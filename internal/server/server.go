@@ -44,6 +44,8 @@ func (s *Server) Router() http.Handler {
 	mux.HandleFunc("GET /api/status", s.handleStatus)
 	mux.HandleFunc("GET /api/settings", s.handleGetSettings)
 	mux.HandleFunc("PUT /api/settings", s.handlePutSettings)
+	mux.HandleFunc("GET /api/routing", s.handleGetRouting)
+	mux.HandleFunc("PUT /api/routing", s.handlePutRouting)
 	mux.HandleFunc("GET /api/profiles", s.handleListProfiles)
 	mux.HandleFunc("POST /api/profiles", s.handleCreateProfile)
 	mux.HandleFunc("POST /api/profiles/import", s.handleImportProfile)
@@ -86,8 +88,10 @@ func writeError(w http.ResponseWriter, code int, key string, args ...map[string]
 }
 
 // restartIfRunning restarts Xray if the given profile is currently running.
+// An empty name (nothing running — CurrentProfile() returns "" in that case)
+// is a no-op.
 func (s *Server) restartIfRunning(name string) {
-	if s.runner.CurrentProfile() != name {
+	if name == "" || s.runner.CurrentProfile() != name {
 		return
 	}
 	_ = s.runner.Stop()

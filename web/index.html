@@ -28,6 +28,7 @@
         <option value="ru">RU</option>
         <option value="en">EN</option>
       </select>
+      <button id="btn-routing" class="btn" data-i18n-title="btn.routing.title">🔀</button>
       <button id="btn-settings" class="btn" data-i18n-title="btn.settings.title">⚙</button>
     </div>
   </header>
@@ -129,6 +130,31 @@
       <div class="dialog-actions">
         <button type="button" id="btn-settings-cancel" class="btn" data-i18n="settings.cancel">Отмена</button>
         <button type="button" id="btn-settings-save" class="btn primary" data-i18n="settings.save">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="routing-dialog">
+    <form id="routing-form" onsubmit="return false">
+      <h2 data-i18n="routing.dialogTitle">Маршрутизация</h2>
+      <p class="hint" data-i18n="routing.hint">Правила общие для всех профилей. Правила проверяются сверху вниз; первое подошедшее правило определяет маршрут. Условия внутри правила объединяются логически «И» (пустые поля не участвуют). Без совпадений трафик идёт через выход профиля по умолчанию.</p>
+      <fieldset>
+        <legend data-i18n="routing.legendGeneral">Общие настройки</legend>
+        <label><span data-i18n="routing.domainStrategy">Стратегия разрешения домена (domainStrategy)</span>
+          <select id="routing-domain-strategy">
+            <option value="AsIs" data-i18n-title="routing.strategy.asIs.title">AsIs</option>
+            <option value="IPIfNonMatch" data-i18n-title="routing.strategy.ipIfNonMatch.title">IPIfNonMatch</option>
+            <option value="IPOnDemand" data-i18n-title="routing.strategy.ipOnDemand.title">IPOnDemand</option>
+          </select>
+        </label>
+      </fieldset>
+      <div id="routing-rules" class="rules-list"></div>
+      <p id="routing-empty" class="hint hidden" data-i18n="routing.empty">Правил нет — весь трафик идёт через выход профиля по умолчанию.</p>
+      <button type="button" id="btn-routing-add" class="btn" data-i18n="routing.addRule">＋ Добавить правило</button>
+      <p class="hint" data-i18n="settings.hint">При изменении настроек запущенный Xray будет перезапущен.</p>
+      <div class="dialog-actions">
+        <button type="button" id="btn-routing-cancel" class="btn" data-i18n="settings.cancel">Отмена</button>
+        <button type="button" id="btn-routing-save" class="btn primary" data-i18n="settings.save">Сохранить</button>
       </div>
     </form>
   </dialog>

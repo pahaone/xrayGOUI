@@ -16,6 +16,12 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "err.profileNotFound")
 		return
 	}
+	// The global routing rules may reference the proxy outbound, which a
+	// direct profile does not have.
+	if key := s.checkProxyRules(p.Outbound); key != "" {
+		writeError(w, http.StatusBadRequest, key)
+		return
+	}
 	// Regenerate config.json to apply the current settings.
 	if err := s.store.SaveProfile(p); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

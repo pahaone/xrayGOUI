@@ -352,8 +352,10 @@ function checkExtraJson() {
 }
 
 // buildSavePayload collects the active tab into a PUT body. Returns null when
-// the input is invalid (an error toast is shown in that case).
+// the input is invalid (an error toast is shown in that case). The routing
+// rules are global and saved separately via /api/routing.
 function buildSavePayload() {
+  let payload;
   if (state.editMode === 'json') {
     const text = $('#json-editor').value.trim();
     let ob = null;
@@ -365,16 +367,18 @@ function buildSavePayload() {
       }
     }
     // An empty editor means "direct": send {} instead of null.
-    return { outbound: ob ?? {} };
+    payload = { outbound: ob ?? {} };
+  } else {
+    collectForm();
+    const o = state.current.spec;
+    if (o.protocol !== 'direct') {
+      if (!o.address) { toast(I18N.t('toast.needAddress'), true); return null; }
+      if (!o.port) { toast(I18N.t('toast.needPort'), true); return null; }
+    }
+    if (!checkExtraJson()) return null;
+    payload = { spec: o };
   }
-  collectForm();
-  const o = state.current.spec;
-  if (o.protocol !== 'direct') {
-    if (!o.address) { toast(I18N.t('toast.needAddress'), true); return null; }
-    if (!o.port) { toast(I18N.t('toast.needPort'), true); return null; }
-  }
-  if (!checkExtraJson()) return null;
-  return { spec: o };
+  return payload;
 }
 
 async function saveProfile() {
@@ -399,8 +403,8 @@ function setEditMode(mode) {
   $('#json-block').classList.toggle('hidden', mode !== 'json');
 }
 
-// switchTab moves between the form and the JSON tab, converting the data via
-// the backend /profiles/convert endpoint so both tabs stay in sync.
+// switchTab moves between the form and the raw JSON tabs. The pair is kept in
+// sync via the backend /profiles/convert endpoint.
 async function switchTab(mode) {
   if (!state.current || mode === state.editMode) return;
   if (mode === 'json') {
@@ -418,7 +422,8 @@ async function switchTab(mode) {
     } catch (e) { toast(e.message, true); }
     return;
   }
-  // json -> form
+  // -> form
+  if (state.editMode !== 'json') { setEditMode('form'); return; }
   if (state.jsonDirty && !confirm(I18N.t('confirm.discardJson'))) return;
   const text = $('#json-editor').value.trim();
   let ob = null;
@@ -643,6 +648,147 @@ function renderSubFields() {
     kf.push(selectField('fingerprint', I18N.t('field.fingerprint'), fpOpts));
   }
   $('#sec-fields').innerHTML = kf.join('');
+}
+
+// ---------- routing (маршрутизация, общие правила для всех профилей) ----------
+
+const ROUTING_ACTIONS = [
+  ['block', 'routing.action.block'],
+  ['direct', 'routing.action.direct'],
+  ['proxy', 'routing.action.proxy'],
+];
+
+// routingState holds the global routing spec being edited in the dialog;
+// it is loaded from /api/routing when the dialog opens.
+let routingState = null;
+
+// ensureRouting guarantees the routing spec exists while the dialog is open.
+function ensureRouting() {
+  if (!routingState) {
+    routingState = { domainStrategy: 'AsIs', rules: [] };
+  }
+  return routingState;
+}
+
+// openRoutingDialog loads the global routing spec and shows the dialog.
+async function openRoutingDialog() {
+  try {
+    routingState = await api('/routing');
+  } catch (e) { toast(e.message, true); return; }
+  renderRouting();
+  $('#routing-dialog').showModal();
+}
+
+// saveRouting persists the global routing spec; the backend regenerates the
+// profiles' configs and restarts Xray if it is running.
+async function saveRouting() {
+  try {
+    routingState = await putJSON('/routing', collectRouting());
+    $('#routing-dialog').close();
+    toast(I18N.t('toast.settingsSaved'));
+    refreshStatus();
+  } catch (e) { toast(e.message, true); }
+}
+
+// splitList parses a comma-separated input into a trimmed list of values.
+const splitList = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
+
+function renderRouting() {
+  if (!routingState) return;
+  $('#routing-domain-strategy').value = routingState.domainStrategy || 'AsIs';
+  const box = $('#routing-rules');
+  box.innerHTML = '';
+  routingState.rules.forEach((rule, i) => box.appendChild(renderRuleCard(rule, i)));
+  $('#routing-empty').classList.toggle('hidden', routingState.rules.length > 0);
+}
+
+function renderRuleCard(rule, index) {
+  const spec = ensureRouting();
+  const card = document.createElement('div');
+  card.className = 'rule-card' + (rule.enabled ? '' : ' disabled');
+  const list = (a) => escapeHtml((a ?? []).join(', '));
+  // Built-in preset rules are recognized by their remark prefix; they are
+  // marked with a badge but edited/deleted like ordinary rules.
+  const isPreset = String(rule.remark ?? '').startsWith('preset-');
+  const actionOpts = ROUTING_ACTIONS.map(([v, key]) =>
+    `<option value="${v}"${v === rule.action ? ' selected' : ''}>${escapeHtml(I18N.t(key))}</option>`).join('');
+  const net = rule.network ?? '';
+  const netOpts = ['', 'tcp', 'udp', 'tcp,udp'].map((v) =>
+    `<option value="${v}"${v === net ? ' selected' : ''}>${v === '' ? escapeHtml(I18N.t('routing.networkAny')) : v}</option>`).join('');
+  card.innerHTML = `
+    <div class="rule-head">
+      <label class="checkbox rule-enabled" title="${escapeHtml(I18N.t('routing.enabled.title'))}">
+        <input type="checkbox" data-field="enabled"${rule.enabled ? ' checked' : ''}>
+      </label>
+      <span class="rule-num">#${index + 1}</span>
+      ${isPreset ? `<span class="preset-badge" title="${escapeHtml(I18N.t('routing.presetBadge.title'))}">${escapeHtml(I18N.t('routing.presetBadge'))}</span>` : ''}
+      <select data-field="action" title="${escapeHtml(I18N.t('routing.action.title'))}">${actionOpts}</select>
+      <input type="text" class="rule-remark" data-field="remark" value="${escapeHtml(rule.remark ?? '')}"
+             placeholder="${escapeHtml(I18N.t('routing.remark.placeholder'))}">
+      <span class="spacer"></span>
+      <button type="button" class="btn small" data-act="up" title="${escapeHtml(I18N.t('routing.moveUp'))}"${index === 0 ? ' disabled' : ''}>↑</button>
+      <button type="button" class="btn small" data-act="down" title="${escapeHtml(I18N.t('routing.moveDown'))}"${index === spec.rules.length - 1 ? ' disabled' : ''}>↓</button>
+      <button type="button" class="btn small danger" data-act="del" title="${escapeHtml(I18N.t('routing.delete'))}">🗑</button>
+    </div>
+    <div class="grid2">
+      <label>${escapeHtml(I18N.t('routing.domain'))}<input type="text" data-field="domain" value="${list(rule.domain)}" placeholder="example.com, site.org"></label>
+      <label>${escapeHtml(I18N.t('routing.full'))}<input type="text" data-field="full" value="${list(rule.full)}" placeholder="exact.example.com"></label>
+      <label>${escapeHtml(I18N.t('routing.geosite'))}<input type="text" data-field="geosite" value="${list(rule.geosite)}" placeholder="cn, category-ads-all"></label>
+      <label>${escapeHtml(I18N.t('routing.geoip'))}<input type="text" data-field="geoip" value="${list(rule.geoip)}" placeholder="ru, private"></label>
+      <label>${escapeHtml(I18N.t('routing.ip'))}<input type="text" data-field="ip" value="${list(rule.ip)}" placeholder="192.168.0.0/16, 10.0.0.1"></label>
+      <label>${escapeHtml(I18N.t('routing.port'))}<input type="text" data-field="port" value="${escapeHtml(rule.port ?? '')}" placeholder="443, 80, 1000-2000"></label>
+      <label>${escapeHtml(I18N.t('routing.protocol'))}<input type="text" data-field="protocol" value="${list(rule.protocol)}" placeholder="http, tls, bittorrent"></label>
+      <label>${escapeHtml(I18N.t('routing.network'))}<select data-field="network">${netOpts}</select></label>
+    </div>`;
+
+  card.querySelectorAll('[data-field]').forEach((el) => {
+    const apply = () => {
+      const f = el.dataset.field;
+      if (f === 'enabled') {
+        rule.enabled = el.checked;
+        card.classList.toggle('disabled', !el.checked);
+      } else if (['domain', 'full', 'geosite', 'geoip', 'ip', 'protocol'].includes(f)) {
+        rule[f] = splitList(el.value);
+      } else {
+        rule[f] = el.value.trim();
+      }
+    };
+    el.oninput = apply;
+    el.onchange = apply;
+  });
+  card.querySelector('[data-act="del"]').onclick = () => {
+    spec.rules.splice(index, 1);
+    renderRouting();
+  };
+  card.querySelector('[data-act="up"]').onclick = () => moveRule(index, -1);
+  card.querySelector('[data-act="down"]').onclick = () => moveRule(index, 1);
+  return card;
+}
+
+function moveRule(index, dir) {
+  const spec = ensureRouting();
+  const j = index + dir;
+  if (j < 0 || j >= spec.rules.length) return;
+  [spec.rules[index], spec.rules[j]] = [spec.rules[j], spec.rules[index]];
+  renderRouting();
+}
+
+function addRoutingRule() {
+  const spec = ensureRouting();
+  spec.rules.push({
+    enabled: true, action: 'proxy',
+    domain: [], full: [], geosite: [], geoip: [], ip: [],
+    port: '', protocol: [], network: '', remark: '',
+  });
+  renderRouting();
+}
+
+// collectRouting refreshes the spec from the DOM and returns it for the
+// save request (the rule fields are kept in state live, on every input).
+function collectRouting() {
+  const spec = ensureRouting();
+  spec.domainStrategy = $('#routing-domain-strategy').value || 'AsIs';
+  return spec;
 }
 
 // ---------- connection testing ----------
@@ -872,6 +1018,9 @@ function onLangChange(lang) {
     if (state.editMode === 'form') collectForm();
     renderForm();
   }
+  if ($('#routing-dialog').open) {
+    renderRouting();
+  }
   if ($('#subs-dialog').open) {
     renderSubscriptions();
     $('#btn-subs-ok').textContent = I18N.t(subsState.editingId ? 'subs.save' : 'subs.add');
@@ -908,6 +1057,11 @@ function init() {
   $('#btn-import').onclick = openImportDialog;
   $('#btn-import-cancel').onclick = () => $('#import-dialog').close();
   $('#btn-import-ok').onclick = importProfile;
+
+  $('#btn-routing').onclick = openRoutingDialog;
+  $('#btn-routing-cancel').onclick = () => $('#routing-dialog').close();
+  $('#btn-routing-save').onclick = saveRouting;
+  $('#btn-routing-add').onclick = addRoutingRule;
 
   $('#btn-subs').onclick = openSubsDialog;
   $('#btn-subs-cancel').onclick = () => $('#subs-dialog').close();
