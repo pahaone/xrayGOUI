@@ -15,14 +15,18 @@ import (
 
 	"xraygoui/internal/config"
 	"xraygoui/internal/runner"
+	"xraygoui/internal/xrayapi"
 )
 
 // This file implements the per-profile traffic statistics tab. Xray collects
 // the counters internally (the "stats" section + the system policy flags in
 // the generated config.json) and exposes them through its gRPC API
 // (https://xtls.github.io/en/config/stats.html#retrieving-statistics). The
-// application has no gRPC dependency, so the counters are retrieved with the
-// Xray binary itself: "xray api statsquery --server=127.0.0.1:<port>".
+// counters are queried directly over the wire by the minimal gRPC client in
+// internal/xrayapi (no grpc-go dependency); the "xray api statsquery"
+// subprocess remains only as a fallback. Successful queries are cached for a
+// couple of seconds and the snapshot on disk is written at most every
+// statsSaveInterval, so the web UI polling does not hammer the API.
 //
 // The counters live in the Xray process memory and reset on every restart,
 // so the last successful query is also persisted to the profile folder
@@ -60,6 +64,13 @@ type namedStat struct {
 // statsQueryTimeout bounds the whole "xray api statsquery" call.
 const statsQueryTimeout = 8 * time.Second
 
+// statsCacheTTL is how long a live stats query result is reused without
+// hitting the Xray API again (the web UI polls every few seconds).
+const statsCacheTTL = 2 * time.Second
+
+// statsSaveInterval throttles the stats.json snapshot writes.
+const statsSaveInterval = 30 * time.Second
+
 // handleProfileStats returns the traffic statistics of a profile: live
 // counters while the profile is running, the last persisted snapshot
 // afterwards.
@@ -70,10 +81,17 @@ func (s *Server) handleProfileStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.runner.CurrentProfile() == name {
-		view, err := s.queryProfileStats(name)
+		if cached, ok := s.cachedStats(name); ok {
+			cached.Running = true
+			s.attachConnCheck(cached, name)
+			writeJSON(w, http.StatusOK, cached)
+			return
+		}
+		view, err := s.queryProfileStats(r.Context(), name)
 		if err == nil {
 			view.Running = true
-			saveStatsSnapshot(s.store, name, view) // best effort
+			s.cacheStats(name, view)
+			s.maybeSaveStatsSnapshot(name, view) // best effort, throttled
 			s.attachConnCheck(view, name)
 			writeJSON(w, http.StatusOK, view)
 			return
@@ -102,19 +120,105 @@ func (s *Server) attachConnCheck(v *statsView, name string) {
 }
 
 // queryProfileStats retrieves the live counters of a running profile from
-// its Xray stats API and stamps the view with the current time.
-func (s *Server) queryProfileStats(name string) (*statsView, error) {
+// its Xray stats API and stamps the view with the current time. The counters
+// are queried directly over gRPC (internal/xrayapi); the "xray api
+// statsquery" subprocess is kept as a fallback for the window right after a
+// restart, when the API server may not be up yet.
+func (s *Server) queryProfileStats(ctx context.Context, name string) (*statsView, error) {
 	port, err := s.store.ProfileStatsPort(name)
 	if err != nil {
 		return nil, err
 	}
-	counters, err := queryXrayStats(s.exe, fmt.Sprintf("127.0.0.1:%d", port))
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	counters, err := queryStatsCounters(ctx, s.exe, addr)
 	if err != nil {
 		return nil, err
 	}
 	view := buildStatsView(name, counters)
 	view.UpdatedAt = time.Now()
 	return view, nil
+}
+
+// queryStatsCounters retrieves the counters directly over gRPC
+// (internal/xrayapi); the "xray api statsquery" subprocess is kept as a
+// fallback for the window right after a restart, when the API server may
+// not be up yet.
+func queryStatsCounters(ctx context.Context, exe, addr string) ([]namedStat, error) {
+	grpcStats, err := xrayapi.QueryStats(ctx, addr)
+	if err == nil {
+		out := make([]namedStat, 0, len(grpcStats))
+		for _, c := range grpcStats {
+			out = append(out, namedStat{Name: c.Name, Value: c.Value})
+		}
+		return out, nil
+	}
+	return queryXrayStats(exe, addr)
+}
+
+// cachedStats returns the last live stats query result of a profile when it
+// is fresher than statsCacheTTL.
+func (s *Server) cachedStats(name string) (*statsView, bool) {
+	s.statsCacheMu.Lock()
+	defer s.statsCacheMu.Unlock()
+	v, ok := s.statsCache[name]
+	if !ok || time.Since(v.UpdatedAt) >= statsCacheTTL {
+		return nil, false
+	}
+	out := *v
+	return &out, true
+}
+
+// cacheStats stores the result of a live stats query for statsCacheTTL.
+func (s *Server) cacheStats(name string, v *statsView) {
+	s.statsCacheMu.Lock()
+	defer s.statsCacheMu.Unlock()
+	if s.statsCache == nil {
+		s.statsCache = map[string]*statsView{}
+	}
+	copied := *v
+	s.statsCache[name] = &copied
+}
+
+// clearStatsCache drops the cached live stats of a profile; the counters
+// reset when Xray restarts, so the cache must not survive a restart.
+func (s *Server) clearStatsCache(name string) {
+	s.statsCacheMu.Lock()
+	defer s.statsCacheMu.Unlock()
+	delete(s.statsCache, name)
+}
+
+// maybeSaveStatsSnapshot persists the snapshot, but at most every
+// statsSaveInterval unless the counters changed since the last save (the web
+// UI polls every few seconds; the file does not need to be written that
+// often).
+func (s *Server) maybeSaveStatsSnapshot(name string, v *statsView) {
+	s.statsSaveMu.Lock()
+	defer s.statsSaveMu.Unlock()
+	if s.statsSaveAt == nil {
+		s.statsSaveAt = map[string]time.Time{}
+		s.statsSaveSum = map[string]int64{}
+	}
+	now := time.Now()
+	sum := statsTotal(v)
+	if last, ok := s.statsSaveAt[name]; ok &&
+		now.Sub(last) < statsSaveInterval && sum == s.statsSaveSum[name] {
+		return
+	}
+	s.statsSaveAt[name] = now
+	s.statsSaveSum[name] = sum
+	saveStatsSnapshot(s.store, name, v)
+}
+
+// statsTotal is the sum of all uplink+downlink counters (a cheap change
+// detector for the snapshot throttling).
+func statsTotal(v *statsView) int64 {
+	var sum int64
+	for _, list := range [][]statsRow{v.Inbound, v.Outbound, v.Users} {
+		for _, row := range list {
+			sum += row.Uplink + row.Downlink
+		}
+	}
+	return sum
 }
 
 // queryXrayStats runs "xray api statsquery" against the given API address

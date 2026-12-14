@@ -44,6 +44,9 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "err.startFailed", map[string]string{"msg": msg})
 		return
 	}
+	// The counters reset with the new process: drop any cached stats of
+	// the previous one.
+	s.clearStatsCache(name)
 	// Run the connection check automatically and keep its result for the
 	// profile statistics tab (the check itself runs in the background).
 	s.startConnCheck(name)
@@ -75,6 +78,7 @@ func (s *Server) handleRestart(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	// The check result of the statistics tab must reflect the new process.
+	s.clearStatsCache(name)
 	s.startConnCheck(name)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "restarted", "profile": name})
 }

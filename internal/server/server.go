@@ -17,18 +17,28 @@ import (
 
 // Server is the application HTTP server.
 type Server struct {
-	store     *config.Store
-	runner    *runner.Runner
-	exe       string
-	webDir    string
-	proxy     proxy.Controller
-	subs      *subscription.Manager
-	geo       *geodata.Manager
-	xrayUpd   *xrayupdate.Manager
+	store   *config.Store
+	runner  *runner.Runner
+	exe     string
+	webDir  string
+	proxy   proxy.Controller
+	subs    *subscription.Manager
+	geo     *geodata.Manager
+	xrayUpd *xrayupdate.Manager
 
 	// connCheckMu serializes the background connection checks started
 	// after a profile (re)start (see conncheck.go).
 	connCheckMu sync.Mutex
+
+	// statsCacheMu guards statsCache: the last live stats query result per
+	// profile, reused for statsCacheTTL so the web UI polling does not hit
+	// the Xray API on every request.
+	statsCacheMu sync.Mutex
+	statsCache   map[string]*statsView
+	// statsSaveMu guards the stats.json snapshot write throttling.
+	statsSaveMu  sync.Mutex
+	statsSaveAt  map[string]time.Time
+	statsSaveSum map[string]int64
 }
 
 // New creates the server and starts the subscription background updater.
@@ -119,5 +129,7 @@ func (s *Server) restartIfRunning(name string) {
 	}
 	_ = s.runner.Stop()
 	time.Sleep(300 * time.Millisecond)
+	// The counters reset with the new process: drop any cached stats.
+	s.clearStatsCache(name)
 	_ = s.runner.Start(name, s.store.ProfileConfigPath(name))
 }
