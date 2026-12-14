@@ -60,13 +60,6 @@ func main() {
 	}
 	log.Print("скопирована папка Xray/")
 
-	for _, name := range []string{"stop.cmd", "stop.ps1"} {
-		if err := copyFile(filepath.Join(root, name), filepath.Join(appDir, name)); err != nil {
-			log.Fatalf("не удалось скопировать %s: %v", name, err)
-		}
-	}
-	log.Print("скопированы stop.cmd, stop.ps1")
-
 	if err := os.MkdirAll(filepath.Join(appDir, "data"), 0o755); err != nil {
 		log.Fatal(err)
 	}
@@ -105,9 +98,15 @@ func findModuleRoot() (string, error) {
 	}
 }
 
-// buildApp compiles the application with stripped debug information.
+// buildApp compiles the application with stripped debug information. On
+// Windows the console window is suppressed (-H=windowsgui): the app runs
+// in the system tray instead.
 func buildApp(root, outPath string) error {
-	cmd := exec.Command("go", "build", "-ldflags", "-s -w", "-o", outPath, "./cmd/xraygoui")
+	ldflags := "-s -w"
+	if runtime.GOOS == "windows" {
+		ldflags += " -H=windowsgui"
+	}
+	cmd := exec.Command("go", "build", "-ldflags", ldflags, "-o", outPath, "./cmd/xraygoui")
 	cmd.Dir = root
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

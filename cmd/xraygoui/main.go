@@ -2,20 +2,24 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"time"
 
+	"xraygoui/internal/browser"
 	"xraygoui/internal/config"
 	"xraygoui/internal/geodata"
 	"xraygoui/internal/runner"
 	"xraygoui/internal/server"
+	"xraygoui/internal/tray"
 	"xraygoui/internal/version"
 )
 
@@ -103,26 +107,35 @@ func main() {
 
 	addr := fmt.Sprintf("127.0.0.1:%d", settings.WebPort)
 	url := fmt.Sprintf("http://%s/", addr)
+
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	httpSrv := &http.Server{Handler: srv.Router()}
+	go func() {
+		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	}()
 	if !noBrowser {
 		go func() {
 			time.Sleep(400 * time.Millisecond)
-			openBrowser(url)
+			browser.Open(url)
 		}()
 	}
 	log.Printf("xrayGOUI %s: веб-интерфейс доступен по адресу %s", version.Current(), url)
 	log.Printf("xrayGOUI: данные хранятся в %s", dataDir)
-	log.Fatal(http.ListenAndServe(addr, srv.Router()))
-}
-
-func openBrowser(url string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	case "darwin":
-		cmd = exec.Command("open", url)
-	default:
-		cmd = exec.Command("xdg-open", url)
-	}
-	_ = cmd.Start()
+	// The tray blocks the main goroutine until «Завершить» is picked; the
+	// OnExit callback then stops Xray and shuts the web server down.
+	tray.Run(tray.Options{
+		Tooltip: fmt.Sprintf("xrayGOUI %s", version.Current()),
+		OpenURL: url,
+		OnExit: func() {
+			_ = rn.Stop() // kill Xray if it is running
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_ = httpSrv.Shutdown(ctx)
+		},
+	})
 }

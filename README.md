@@ -11,6 +11,7 @@ A portable web interface for configuring and running [Xray](https://xtls.github.
 - **Routing**: the 🔀 button in the header opens the routing dialog — the traffic-splitting rules are global and shared by all profiles: block, send direct, or route through the proxy server, filtered by domains, exact domains, `geosite.dat` / `geoip.dat` tags, IP/CIDR, ports, protocols and network. Domain resolution strategy — `AsIs` / `IPIfNonMatch` / `IPOnDemand`. Two built-in preset rules are added by default (marked with a "preset" badge): private IP addresses and BitTorrent traffic — direct; edit, disable or delete them like ordinary rules. Saving the rules regenerates the configs of all profiles and restarts Xray if it is running.
 - **Geo data**: `geoip.dat` / `geosite.dat` are stored in the dedicated `geodata\` folder and are downloaded/refreshed automatically (preset links from the v2rayA/dist-v2ray-rules-dat repository, update interval 48 hours by default; the URLs, the interval and auto-update can be configured in the settings dialog ⚙). Pre-existing files in the `Xray\` folder are migrated on the first start; Xray reads the files from `geodata\` via the `xray.location.asset` environment variable.
 - **Versioning**: semantic `MAJOR.MINOR.PATCH` versions; the app version and the Xray core version (detected via `xray version`) are shown as badges in the UI header and available via `xraygoui.exe -version` and `GET /api/status` (`version` and `xrayVersion` fields). See [VERSIONING.md](VERSIONING.md).
+- **System tray**: while running, the app shows an icon in the notification area next to the clock. The context menu provides «Открыть интерфейс» (open the web UI in the browser) and «Завершить» (stop Xray and close the app). On Windows build with `-H=windowsgui` to run without a console window (see below).
 
 ## Requirement: Xray must be downloaded separately
 
@@ -45,12 +46,11 @@ xrayGOUI\
 ├── xraygoui.exe        — the GUI (web server)
 ├── Xray\               — Xray binary (+ geoip.dat / geosite.dat, migrated to geodata\)
 ├── geodata\            — geoip.dat / geosite.dat (downloaded automatically)
-├── web\                — frontend (index.html, app.js, style.css)
+├── web\                — frontend (index.html, app.js, style.css, favicon.ico)
 ├── data\               — application data (created automatically)
 │   ├── settings.json   — global settings (mixed port, DNS, auth)
 │   ├── geodata.json    — geo data download settings (URLs, interval)
 │   └── profiles\<name> — profiles: profile.json, config.json, access.log, error.log
-├── stop.cmd / stop.ps1 — scripts that stop Xray and xrayGOUI
 ├── cmd\xraygoui\       — entry point
 ├── cmd\distbuild\      — portable distribution builder
 └── internal\
@@ -58,6 +58,8 @@ xrayGOUI\
     ├── runner\         — starting/stopping the Xray process
     ├── proxy\          — OS system proxy (Windows: HKCU registry)
     ├── tester\         — connection test (DNS, TCP, TLS, proxy)
+    ├── browser\        — opening URLs in the default browser
+    ├── tray\           — system tray icon and context menu
     └── server\         — HTTP server and REST API
 ```
 
@@ -75,15 +77,17 @@ Web interface: http://127.0.0.1:8899
 
 ## Stopping
 
-Run `stop.cmd` (or `stop.ps1`) in the project root — the script first stops Xray
-gracefully (via the web interface API, force-killing it if that fails),
-then terminates xrayGOUI.
+Right-click the tray icon and pick «Завершить» — the app stops Xray (if it is
+running) and closes itself.
 
 ## Building from source
 
 ```
-go build -o xraygoui.exe ./cmd/xraygoui
+go build -ldflags "-H=windowsgui" -o xraygoui.exe ./cmd/xraygoui
 ```
+
+The `-H=windowsgui` flag suppresses the console window on Windows (the app
+lives in the system tray); without it a console window is shown as well.
 
 Note: the `Xray\` folder is not part of the git repository, so download
 [Xray-core](https://github.com/XTLS/Xray-core) manually (see above) — this is
@@ -105,8 +109,7 @@ dist\xraygoui\
 ├── xraygoui.exe
 ├── web\                — web interface
 ├── Xray\               — Xray binary, geoip.dat / geosite.dat, wintun.dll
-├── data\               — empty; profiles and settings appear on first use
-└── stop.cmd / stop.ps1
+└── data\               — empty; profiles and settings appear on first use
 ```
 
 The folder is fully self-contained: copy it (or extract the zip) to any Windows

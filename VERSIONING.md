@@ -40,6 +40,6 @@ PS G:\programming\xrayGOUI> .\bump_version.ps1 -Minor
 The version is included into the build automatically:
 
 ```powershell
-go build -o xraygoui.exe ./cmd/xraygoui   # regular build
+go build -ldflags "-H=windowsgui" -o xraygoui.exe ./cmd/xraygoui   # regular build (Windows: no console window)
 go run ./cmd/distbuild                     # distribution into dist/
 ```
