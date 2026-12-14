@@ -10,19 +10,20 @@ A portable web interface for configuring and running [Xray](https://xtls.github.
 - **Mixed port**: Xray runs with a socks-inbound that accepts both HTTP and SOCKS proxies on a single port (default `127.0.0.1:10808`).
 - **Routing**: the 🔀 button in the header opens the routing dialog — the traffic-splitting rules are global and shared by all profiles: block, send direct, or route through the proxy server, filtered by domains, exact domains, `geosite.dat` / `geoip.dat` tags, IP/CIDR, ports, protocols and network. Domain resolution strategy — `AsIs` / `IPIfNonMatch` / `IPOnDemand`. Two built-in preset rules are added by default (marked with a "preset" badge): private IP addresses and BitTorrent traffic — direct; edit, disable or delete them like ordinary rules. Saving the rules regenerates the configs of all profiles and restarts Xray if it is running.
 - **Geo data**: `geoip.dat` / `geosite.dat` are stored in the dedicated `geodata\` folder and are downloaded/refreshed automatically (preset links from the v2rayA/dist-v2ray-rules-dat repository, update interval 48 hours by default; the URLs, the interval and auto-update can be configured in the settings dialog ⚙). Pre-existing files in the `Xray\` folder are migrated on the first start; Xray reads the files from `geodata\` via the `xray.location.asset` environment variable.
-- **Xray core updates**: the app checks GitHub for fresh Xray-core releases (the same source as the official `install-release.sh` script) and can install or update `Xray\xray.exe` right from the settings dialog — including the first install when no core is present. The downloaded archive is verified against the SHA256 digest published by GitHub; a running Xray is stopped and restarted automatically. API: `GET /api/xrayupdate`, `POST /api/xrayupdate/check`, `POST /api/xrayupdate/install`.
+- **Xray core updates**: the app checks GitHub for fresh Xray-core releases in the background once a day (the same source as the official `install-release.sh` script) and can install or update `Xray\xray.exe` in a dedicated window — open it by clicking the Xray version badge in the header (the badge turns into a «Xray is not installed» warning when the core is missing, and a new release is highlighted with a yellow ⚠ mark) — including the first install when no core is present. The downloaded archive is verified against the SHA256 digest published by GitHub; a running Xray is stopped and restarted automatically. API: `GET /api/xrayupdate`, `POST /api/xrayupdate/check`, `POST /api/xrayupdate/install`.
 - **Versioning**: semantic `MAJOR.MINOR.PATCH` versions; the app version and the Xray core version (detected via `xray version`) are shown as badges in the UI header and available via `xraygoui.exe -version` and `GET /api/status` (`version` and `xrayVersion` fields). See [VERSIONING.md](VERSIONING.md).
 - **System tray**: while running, the app shows an icon in the notification area next to the clock. The context menu provides «Открыть интерфейс» (open the web UI in the browser) and «Завершить» (stop Xray and close the app). On Windows build with `-H=windowsgui` to run without a console window (see below).
 
 ## Xray core: install or update from the app
 
 This program does **not** include the Xray core, but it can download it for
-you. Open the settings dialog (⚙), find the «Xray core» section and press
-«Install» — the latest release is fetched from the official repository
+you. Click the Xray version badge in the header (it shows a «Xray is not
+installed» warning when the core is missing) and press «Install» — the latest
+release is fetched from the official repository
 <https://github.com/XTLS/Xray-core>, its SHA256 digest (published by GitHub)
 is verified and the binary is placed into the `Xray\` folder. When a fresh
 release appears, the same button turns into «Update»; the check runs in the
-background every 6 hours and can be forced manually.
+background once a day and can be forced manually.
 
 Alternatively, download the core manually: take the archive for your platform
 (for Windows — `Xray-windows-64.zip`) from the

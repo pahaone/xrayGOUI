@@ -8,6 +8,7 @@
   --accent: #4f8cff;
   --green: #3fb960;
   --red: #e5534b;
+  --yellow: #e3b341;
   --radius: 8px;
 }
 
@@ -42,6 +43,12 @@ header {
   padding: 1px 7px; margin-left: 6px; vertical-align: 2px;
   letter-spacing: 0; cursor: default;
 }
+/* The Xray-version badge opens the Xray update dialog on click. */
+#xray-version { cursor: pointer; }
+#xray-version:hover { color: var(--text); border-color: var(--accent); }
+#xray-version.warn { color: var(--red); border-color: var(--red); }
+/* Yellow exclamation mark shown next to the version when an update exists. */
+.update-mark { color: var(--yellow); font-weight: 700; margin-left: 4px; cursor: help; }
 
 .status-line { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .dot {

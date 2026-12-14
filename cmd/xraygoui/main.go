@@ -85,9 +85,9 @@ func main() {
 	}
 	if _, err := os.Stat(xrayExe); err != nil {
 		// Xray may be missing on a fresh install: the web interface still
-		// starts and the core can be downloaded from the settings dialog
-		// (see internal/xrayupdate).
-		log.Printf("xrayGOUI: Xray not found (%s) — install it from the settings dialog", xrayExe)
+		// starts and the core can be downloaded from the Xray update dialog
+		// (click the Xray version badge in the header; see internal/xrayupdate).
+		log.Printf("xrayGOUI: Xray not found (%s) — install it from the Xray update dialog", xrayExe)
 	}
 	webDir := filepath.Join(root, "web")
 	if _, err := os.Stat(filepath.Join(webDir, "index.html")); err != nil {
@@ -108,7 +108,7 @@ func main() {
 	geo.Start()
 
 	// Xray core updater: checks GitHub for fresh releases in the background
-	// and can install/update Xray\xray.exe on demand.
+	// (once a day and at startup) and can install/update Xray\xray.exe on demand.
 	xrayUpd := xrayupdate.New(xrayExe)
 	xrayUpd.SetVersionFn(rn.XrayVersion)
 	xrayUpd.Start()

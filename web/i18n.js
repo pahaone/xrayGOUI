@@ -14,7 +14,10 @@ const I18N = {
       'status.exitedWithError': 'Xray завершился с ошибкой',
       'status.mixedInfo': 'Mixed-порт: {listen}:{port} (HTTP+SOCKS)',
       'app.version.title': 'Версия программы',
-      'xray.version.title': 'Версия ядра Xray',
+      'xray.version.title': 'Ядро Xray — нажмите, чтобы проверить обновления или установить',
+      'xray.version.notInstalled': 'Xray не установлен',
+      'xray.version.updateAvailable': 'Вышла новая версия Xray — нажмите, чтобы обновить',
+      'xray.version.loading': '…',
 
       'btn.start': '▶ Запустить',
       'btn.start.title': 'Запустить выбранный профиль',
@@ -214,7 +217,8 @@ const I18N = {
       'geo.errorStatus': 'ошибка: {msg}',
       'toast.geoUpdated': 'Geo-данные обновлены',
 
-      'xrayupd.legend': 'Ядро Xray',
+      'xrayupd.dialogTitle': 'Обновление ядра Xray',
+      'xrayupd.close': 'Закрыть',
       'xrayupd.hint': 'Свежие релизы проверяются на GitHub; бинарный файл обновляется в папке Xray\\.',
       'xrayupd.check': 'Проверить обновления',
       'xrayupd.checking': 'Проверка…',
@@ -297,7 +301,10 @@ const I18N = {
       'status.exitedWithError': 'Xray exited with an error',
       'status.mixedInfo': 'Mixed port: {listen}:{port} (HTTP+SOCKS)',
       'app.version.title': 'Application version',
-      'xray.version.title': 'Xray core version',
+      'xray.version.title': 'Xray core — click to check for updates or install',
+      'xray.version.notInstalled': 'Xray is not installed',
+      'xray.version.updateAvailable': 'A new Xray version is available — click to update',
+      'xray.version.loading': '…',
 
       'btn.start': '▶ Start',
       'btn.start.title': 'Start the selected profile',
@@ -497,7 +504,8 @@ const I18N = {
       'geo.errorStatus': 'error: {msg}',
       'toast.geoUpdated': 'Geo data updated',
 
-      'xrayupd.legend': 'Xray core',
+      'xrayupd.dialogTitle': 'Xray core update',
+      'xrayupd.close': 'Close',
       'xrayupd.hint': 'Fresh releases are checked on GitHub; the binary is updated in the Xray\\ folder.',
       'xrayupd.check': 'Check for updates',
       'xrayupd.checking': 'Checking…',

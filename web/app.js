@@ -5,7 +5,7 @@ const $ = (sel) => document.querySelector(sel);
 const state = {
   settings: null,
   geo: null, // geodata settings + file states (settings dialog)
-  xrayUpd: null, // Xray core state: installed/latest version (settings dialog)
+  xrayUpd: null, // Xray core state: installed/latest version (xray update dialog)
   profiles: [],
   current: null, // profile being edited: { name, outbound (raw), spec (form view) }
   status: null,
@@ -80,10 +80,7 @@ async function refreshStatus() {
     const vEl = $('#app-version');
     if (vEl.textContent !== 'v' + st.version) vEl.textContent = 'v' + st.version;
   }
-  if (st.xrayVersion) {
-    const xvEl = $('#xray-version');
-    if (xvEl.textContent !== 'v' + st.xrayVersion) xvEl.textContent = 'v' + st.xrayVersion;
-  }
+  renderXrayVersionBadge(st);
   const run = st.runner;
   const dot = $('#status-dot');
   const text = $('#status-text');
@@ -1083,8 +1080,7 @@ function openSettings() {
   Promise.all([
     api('/settings'),
     api('/geodata').catch(() => null),
-    api('/xrayupdate').catch(() => null),
-  ]).then(([st, geo, xrayUpd]) => {
+  ]).then(([st, geo]) => {
     state.settings = st;
     $('#set-mixed-port').value = st.mixedPort;
     $('#set-mixed-listen').value = st.mixedListen;
@@ -1095,7 +1091,6 @@ function openSettings() {
     $('#set-log-level').value = st.logLevel ?? 'warning';
     $('#set-dns').value = (st.dns ?? []).join(', ');
     if (geo) renderGeoSettings(geo);
-    if (xrayUpd) renderXrayUpdate(xrayUpd);
     updateAuthVisibility();
     $('#settings-dialog').showModal();
   }).catch((e) => toast(e.message, true));
@@ -1143,6 +1138,39 @@ async function updateGeodataNow() {
 }
 
 // ---------- Xray core update ----------
+
+// renderXrayVersionBadge updates the clickable Xray-version badge in the
+// header: the installed version, a warning when the core is missing, or
+// "version unknown" when it is installed but not detected. When a newer
+// release is available the badge gets a yellow exclamation mark. Clicking
+// the badge opens the Xray update dialog.
+function renderXrayVersionBadge(st) {
+  const el = $('#xray-version');
+  let text;
+  if (!st.xrayInstalled) {
+    text = '⚠ ' + I18N.t('xray.version.notInstalled');
+  } else if (st.xrayVersion) {
+    text = 'v' + st.xrayVersion;
+  } else {
+    text = I18N.t('xrayupd.unknown');
+  }
+  const warn = !st.xrayInstalled;
+  const mark = !warn && st.xrayUpdateAvailable
+    ? '<span class="update-mark" title="' + escapeHtml(I18N.t('xray.version.updateAvailable')) + '">⚠</span>'
+    : '';
+  const html = escapeHtml(text) + mark;
+  if (el.innerHTML !== html) el.innerHTML = html;
+  el.classList.toggle('warn', warn);
+}
+
+// openXrayUpdateDialog fetches the Xray core state and opens the update dialog.
+async function openXrayUpdateDialog() {
+  let st;
+  try { st = await api('/xrayupdate'); }
+  catch (e) { toast(e.message, true); return; }
+  renderXrayUpdate(st);
+  $('#xrayupd-dialog').showModal();
+}
 
 // renderXrayUpdate shows the installed/latest Xray versions and configures
 // the check/install buttons.
@@ -1214,7 +1242,7 @@ async function installXrayUpdate() {
   try {
     const res = await postJSON('/xrayupdate/install', {});
     toast(I18N.t(st?.installed ? 'toast.xrayUpdUpdated' : 'toast.xrayUpdInstalled', { version: 'v' + (res.version || '') }));
-    $('#settings-dialog').close();
+    $('#xrayupd-dialog').close();
     refreshStatus();
   } catch (e) {
     toast(e.message, true);
@@ -1419,8 +1447,10 @@ function init() {
   $('#btn-settings-cancel').onclick = () => $('#settings-dialog').close();
   $('#btn-settings-save').onclick = saveSettings;
   $('#btn-geo-update').onclick = updateGeodataNow;
+  $('#xray-version').onclick = openXrayUpdateDialog;
   $('#btn-xrayupd-check').onclick = checkXrayUpdate;
   $('#btn-xrayupd-install').onclick = installXrayUpdate;
+  $('#btn-xrayupd-close').onclick = () => $('#xrayupd-dialog').close();
   $('#set-mixed-auth').onchange = updateAuthVisibility;
 
   $('#btn-logs').onclick = refreshLogs;

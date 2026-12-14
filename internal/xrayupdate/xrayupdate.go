@@ -32,8 +32,8 @@ const (
 	latestReleaseURL = "https://api.github.com/repos/XTLS/Xray-core/releases/latest"
 
 	// checkInterval is how often the background checker refreshes the
-	// cached release info.
-	checkInterval = 6 * time.Hour
+	// cached release info — once a day (plus one check at startup).
+	checkInterval = 24 * time.Hour
 	// checkThrottle is the minimum pause between repeated checks after a
 	// failure, so the GitHub API is not spammed.
 	checkThrottle = 5 * time.Minute

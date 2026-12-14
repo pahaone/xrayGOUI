@@ -5,13 +5,8 @@
 dist/
 
 # Xray binary distribution files (download separately from https://github.com/XTLS/Xray-core/releases)
-Xray/*
-!Xray/xray_no_window.cmd
-!Xray/xray_no_window.ps1
-!Xray/xray_no_window.vbs
-!Xray/LICENSE
-!Xray/LICENSE-Wintun
-!Xray/README.md
+# Ignore the entire Xray/ directory (binary, geo data, docs, helper scripts)
+Xray/
 
 Xray-core-26.11.9.zip
 xray-src/

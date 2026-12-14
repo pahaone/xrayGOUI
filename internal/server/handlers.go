@@ -18,10 +18,13 @@ func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	enabled, server, _ := s.proxy.State()
+	xu := s.xrayUpd.Status()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"version":     version.Current(),
-		"xrayVersion": s.runner.XrayVersion(),
-		"runner":      s.runner.Status(),
+		"version":             version.Current(),
+		"xrayVersion":         s.runner.XrayVersion(),
+		"xrayInstalled":       xu.Installed,
+		"xrayUpdateAvailable": xu.UpdateAvailable,
+		"runner":              s.runner.Status(),
 		"mixed": map[string]any{
 			"listen": st.MixedListen,
 			"port":   st.MixedPort,
