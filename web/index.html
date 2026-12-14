@@ -63,13 +63,31 @@
         <div class="tabs" id="editor-tabs">
           <button type="button" class="tab active" data-tab="form" data-i18n="form.tabForm">Форма</button>
           <button type="button" class="tab" data-tab="json" data-i18n="form.tabJson">JSON</button>
+          <button type="button" class="tab" data-tab="stats" data-i18n="form.tabStats">Статистика</button>
         </div>
         <div id="json-block" class="hidden">
           <div class="json-head">
             <span class="hint" data-i18n="form.jsonHint">Сырой outbound-объект Xray: можно править любые поля (mux, alpn, headers…); поля, неизвестные форме, сохраняются.</span>
-            <button type="button" id="btn-json-format" class="btn small" data-i18n="form.btnFormat">Форматировать</button>
+            <span class="json-controls">
+              <label class="switch" data-i18n-title="form.fullConfig.title">
+                <input type="checkbox" id="json-full-view"> <span data-i18n="form.fullConfig">Вся конфигурация</span>
+              </label>
+              <button type="button" id="btn-json-format" class="btn small" data-i18n="form.btnFormat">Форматировать</button>
+            </span>
           </div>
-          <textarea id="json-editor" class="json-editor" spellcheck="false"></textarea>
+          <div class="json-wrap">
+            <pre id="json-highlight" class="json-highlight" aria-hidden="true"></pre>
+            <textarea id="json-editor" class="json-editor" spellcheck="false"></textarea>
+          </div>
+        </div>
+        <div id="stats-block" class="hidden">
+          <div class="stats-head">
+            <span id="stats-status" class="hint"></span>
+            <span class="spacer"></span>
+            <button type="button" id="btn-stats-refresh" class="btn small" data-i18n="logs.refresh">Обновить</button>
+          </div>
+          <div id="stats-body" class="stats-body"></div>
+          <p class="hint" data-i18n="stats.hint">Статистика собирается внутренним API Xray (xray api statsquery) и сбрасывается при перезапуске Xray.</p>
         </div>
         <div id="form-fields"></div>
         <div id="test-result" class="test-result hidden"></div>

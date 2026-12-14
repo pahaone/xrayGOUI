@@ -14,6 +14,40 @@ type XrayConfig struct {
 	Outbounds []map[string]any `json:"outbounds"`
 	Routing   map[string]any   `json:"routing,omitempty"`
 	DNS       *XrayDNS         `json:"dns,omitempty"`
+	// API/Stats/Policy enable the built-in traffic statistics
+	// (https://xtls.github.io/en/config/stats.html): the presence of the
+	// "stats" section turns the counters on, the system policy flags select
+	// which counters are collected, and the "api" section exposes them over
+	// gRPC so that "xray api statsquery" can retrieve them.
+	API    *XrayAPI    `json:"api,omitempty"`
+	Stats  *XrayStats  `json:"stats,omitempty"`
+	Policy *XrayPolicy `json:"policy,omitempty"`
+}
+
+// XrayAPI is the "api" section: the gRPC API server the stats are queried
+// through. Listen is a host:port address on the local machine.
+type XrayAPI struct {
+	Tag      string   `json:"tag"`
+	Listen   string   `json:"listen"`
+	Services []string `json:"services"`
+}
+
+// XrayStats is the "stats" section. An empty object is enough: its mere
+// presence enables the internal statistics.
+type XrayStats struct{}
+
+// XrayPolicy is the "policy" section. Only the system-level statistics
+// flags are used; they switch the inbound/outbound traffic counters on.
+type XrayPolicy struct {
+	System *XraySystemPolicy `json:"system"`
+}
+
+// XraySystemPolicy holds the system statistics toggles.
+type XraySystemPolicy struct {
+	StatsInboundUplink    bool `json:"statsInboundUplink"`
+	StatsInboundDownlink  bool `json:"statsInboundDownlink"`
+	StatsOutboundUplink   bool `json:"statsOutboundUplink"`
+	StatsOutboundDownlink bool `json:"statsOutboundDownlink"`
 }
 
 // XrayLog is the log section.
@@ -52,8 +86,10 @@ type SocksUser struct {
 	Pass string `json:"pass"`
 }
 
-// BuildXrayConfig builds the Xray configuration for a profile.
-func BuildXrayConfig(p *Profile, st *Settings, accessLog, errorLog string) *XrayConfig {
+// BuildXrayConfig builds the Xray configuration for a profile. The statsPort
+// is the local TCP port of the built-in stats gRPC API; a value <= 0 disables
+// the statistics sections entirely.
+func BuildXrayConfig(p *Profile, st *Settings, accessLog, errorLog string, statsPort int) *XrayConfig {
 	in := XrayInbound{
 		Tag:      "mixed",
 		Listen:   st.MixedListen,
@@ -100,7 +136,7 @@ func BuildXrayConfig(p *Profile, st *Settings, accessLog, errorLog string) *Xray
 		dns = DefaultSettings().DNS
 	}
 
-	return &XrayConfig{
+	cfg := &XrayConfig{
 		Log: &XrayLog{
 			Loglevel: NormalizeLogLevel(st.LogLevel),
 			Access:   accessLog,
@@ -111,6 +147,28 @@ func BuildXrayConfig(p *Profile, st *Settings, accessLog, errorLog string) *Xray
 		Routing:   routing,
 		DNS:       &XrayDNS{Servers: dns},
 	}
+
+	// Traffic statistics: the "stats" section enables the counters, the
+	// system policy flags turn the inbound/outbound traffic ones on, and the
+	// API server on statsPort exposes them to "xray api statsquery".
+	if statsPort > 0 {
+		cfg.API = &XrayAPI{
+			Tag:      "api",
+			Listen:   "127.0.0.1:" + strconv.Itoa(statsPort),
+			Services: []string{"StatsService"},
+		}
+		cfg.Stats = &XrayStats{}
+		cfg.Policy = &XrayPolicy{
+			System: &XraySystemPolicy{
+				StatsInboundUplink:    true,
+				StatsInboundDownlink:  true,
+				StatsOutboundUplink:   true,
+				StatsOutboundDownlink: true,
+			},
+		}
+	}
+
+	return cfg
 }
 
 func buildProxyOutbound(o OutboundSpec) map[string]any {

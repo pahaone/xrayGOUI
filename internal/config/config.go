@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -321,10 +324,119 @@ func (s *Store) SaveProfile(p *Profile) error {
 	if err != nil {
 		return err
 	}
+	statsPort, err := s.profileStatsPort(p.Name)
+	if err != nil {
+		return err
+	}
 	cfg := BuildXrayConfig(p, st,
 		filepath.Join(dir, "access.log"),
-		filepath.Join(dir, "error.log"))
+		filepath.Join(dir, "error.log"),
+		statsPort)
 	return writeJSON(filepath.Join(dir, "config.json"), cfg)
+}
+
+// statsPortFile returns the path of the cached stats-API port of a profile.
+func statsPortFile(dir string) string { return filepath.Join(dir, "stats-port") }
+
+// profileStatsPort returns the local TCP port reserved for the profile's
+// Xray stats API. The choice is cached in the profile folder so that the
+// port stays stable across restarts; a cached port that has since been taken
+// by another program is replaced with a fresh free one.
+func (s *Store) profileStatsPort(name string) (int, error) {
+	path := statsPortFile(s.ProfileDir(name))
+	if data, err := os.ReadFile(path); err == nil {
+		if p, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && portFree(p) {
+			return p, nil
+		}
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	p := l.Addr().(*net.TCPAddr).Port
+	_ = l.Close()
+	if err := os.WriteFile(path, []byte(strconv.Itoa(p)+"\n"), 0o644); err != nil {
+		return 0, err
+	}
+	return p, nil
+}
+
+// ProfileStatsPort returns the stats-API port of a saved profile (see
+// profileStatsPort). It fails when the profile has no config generated yet.
+func (s *Store) ProfileStatsPort(name string) (int, error) {
+	if err := validateName(name); err != nil {
+		return 0, err
+	}
+	data, err := os.ReadFile(statsPortFile(s.ProfileDir(name)))
+	if err != nil {
+		return 0, err
+	}
+	p, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil || p < 1 || p > 65535 {
+		return 0, fmt.Errorf("некорректный stats-порт профиля %q", name)
+	}
+	return p, nil
+}
+
+// portFree reports whether a TCP port can be bound on localhost right now.
+func portFree(port int) bool {
+	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return false
+	}
+	_ = l.Close()
+	return true
+}
+
+// ProfileNameOfConfig extracts the profile name from the path of a generated
+// config.json (data/profiles/<name>/config.json); it returns an empty string
+// for any other path.
+func ProfileNameOfConfig(cfgPath string) string {
+	if cfgPath == "" {
+		return ""
+	}
+	name := filepath.Base(filepath.Dir(filepath.Clean(cfgPath)))
+	if !nameRe.MatchString(name) || name == "." || name == ".." {
+		return ""
+	}
+	return name
+}
+
+// lastProfileFile returns the path of the file that remembers the profile
+// which was running when the application was last shut down. The name is
+// stored as plain text (like the stats-port cache of a profile).
+func (s *Store) lastProfileFile() string { return filepath.Join(s.dataDir, "last-profile") }
+
+// SaveLastProfile remembers the running profile so that the next start of
+// the application can resume it automatically.
+func (s *Store) SaveLastProfile(name string) error {
+	if err := validateName(name); err != nil {
+		return err
+	}
+	return os.WriteFile(s.lastProfileFile(), []byte(name+"\n"), 0o644)
+}
+
+// LoadLastProfile returns the remembered profile name, or an empty string
+// when nothing is remembered (or the stored name is invalid).
+func (s *Store) LoadLastProfile() string {
+	data, err := os.ReadFile(s.lastProfileFile())
+	if err != nil {
+		return ""
+	}
+	name := strings.TrimSpace(string(data))
+	if err := validateName(name); err != nil {
+		return ""
+	}
+	return name
+}
+
+// ClearLastProfile forgets the remembered profile.
+func (s *Store) ClearLastProfile() error {
+	err := os.Remove(s.lastProfileFile())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 // RegenerateConfigs rewrites config.json of all saved profiles with the

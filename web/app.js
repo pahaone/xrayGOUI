@@ -10,6 +10,7 @@ const state = {
   status: null,
   editMode: 'form', // 'form' | 'json' — active editor tab
   jsonDirty: false, // the JSON editor text has unsaved changes
+  jsonFull: false, // the JSON tab shows the full generated config (read-only)
 };
 
 const PROTOCOLS = {
@@ -179,6 +180,7 @@ async function selectProfile(name) {
   } catch (e) { toast(e.message, true); return; }
   state.editMode = 'form';
   state.jsonDirty = false;
+  resetJsonFullView();
   renderForm();
   renderProfiles();
   refreshStatus();
@@ -194,6 +196,7 @@ async function createProfile(name) {
     state.current = created;
     state.editMode = 'form';
     state.jsonDirty = false;
+    resetJsonFullView();
     await loadProfiles();
     renderForm();
     refreshStatus();
@@ -229,6 +232,7 @@ async function importProfile() {
     state.current = created;
     state.editMode = 'form';
     state.jsonDirty = false;
+    resetJsonFullView();
     await loadProfiles();
     renderForm();
     refreshStatus();
@@ -360,6 +364,11 @@ function checkExtraJson() {
 // the input is invalid (an error toast is shown in that case). The routing
 // rules are global and saved separately via /api/routing.
 function buildSavePayload() {
+  // The full config view is read-only; saving it would corrupt the outbound.
+  if (state.jsonFull) {
+    toast(I18N.t('toast.fullConfigViewOnly'), true);
+    return null;
+  }
   let payload;
   if (state.editMode === 'json') {
     const text = $('#json-editor').value.trim();
@@ -406,13 +415,22 @@ function setEditMode(mode) {
     b.classList.toggle('active', b.dataset.tab === mode));
   $('#form-fields').classList.toggle('hidden', mode !== 'form');
   $('#json-block').classList.toggle('hidden', mode !== 'json');
+  $('#stats-block').classList.toggle('hidden', mode !== 'stats');
+  if (mode === 'stats') refreshProfileStats();
+  if (mode === 'json') refreshJsonHighlight();
 }
 
 // switchTab moves between the form and the raw JSON tabs. The pair is kept in
 // sync via the backend /profiles/convert endpoint.
 async function switchTab(mode) {
   if (!state.current || mode === state.editMode) return;
+  // The stats tab reads the live counters from the backend; the form and the
+  // JSON editor keep their state while it is hidden, so no conversion is
+  // needed when entering or leaving it.
+  if (mode === 'stats') { setEditMode('stats'); return; }
   if (mode === 'json') {
+    // Keep the read-only full config view as it is when re-entering the tab.
+    if (state.jsonFull) { setEditMode('json'); return; }
     collectForm();
     try {
       const res = await postJSON('/profiles/convert', {
@@ -428,6 +446,9 @@ async function switchTab(mode) {
     return;
   }
   // -> form
+  // Leaving the JSON tab ends the read-only full config view first, so the
+  // save button is re-enabled and the parse below sees the cached outbound.
+  if (state.jsonFull) await setJsonFullView(false);
   if (state.editMode !== 'json') { setEditMode('form'); return; }
   if (state.jsonDirty && !confirm(I18N.t('confirm.discardJson'))) return;
   const text = $('#json-editor').value.trim();
@@ -449,13 +470,182 @@ async function switchTab(mode) {
   } catch (e) { toast(e.message, true); }
 }
 
+// ---------- full config view (JSON tab) ----------
+
+// jsonOutboundText caches the editable outbound JSON while the read-only
+// full config view is on, so turning it off restores the text as-is.
+let jsonOutboundText = null;
+
+// setJsonFullView switches the JSON tab between the editable outbound object
+// and the read-only generated config.json (the complete Xray configuration).
+async function setJsonFullView(on) {
+  const ta = $('#json-editor');
+  if (on) {
+    if (!state.current) return;
+    let data;
+    try {
+      data = await api('/profiles/' + encodeURIComponent(state.current.name) + '/fullconfig');
+    } catch (e) {
+      toast(e.message, true);
+      $('#json-full-view').checked = false;
+      return;
+    }
+    jsonOutboundText = ta.value;
+    ta.value = data ? JSON.stringify(data, null, 2) : '';
+    state.jsonDirty = false;
+    ta.readOnly = true;
+    $('#btn-json-format').disabled = true;
+    $('#btn-save').disabled = true;
+  } else {
+    if (jsonOutboundText !== null) ta.value = jsonOutboundText;
+    jsonOutboundText = null;
+    ta.readOnly = false;
+    $('#btn-json-format').disabled = false;
+    $('#btn-save').disabled = false;
+  }
+  state.jsonFull = on;
+  refreshJsonHighlight();
+}
+
+// resetJsonFullView silently leaves the full config view (profile switched,
+// created or imported); the caller has already reset the editor state.
+function resetJsonFullView() {
+  if (!state.jsonFull) return;
+  $('#json-full-view').checked = false;
+  const ta = $('#json-editor');
+  if (jsonOutboundText !== null) ta.value = jsonOutboundText;
+  jsonOutboundText = null;
+  ta.readOnly = false;
+  $('#btn-json-format').disabled = false;
+  $('#btn-save').disabled = false;
+  state.jsonFull = false;
+}
+
 // formatJson pretty-prints the JSON editor content.
 function formatJson() {
   try {
     const ob = JSON.parse($('#json-editor').value);
     $('#json-editor').value = JSON.stringify(ob, null, 2);
     state.jsonDirty = true;
+    refreshJsonHighlight();
   } catch { toast(I18N.t('toast.badOutboundJson'), true); }
+}
+
+// ---------- JSON syntax highlighting (raw JSON tab) ----------
+
+// jsonTokenRe matches a single JSON token: a string (optionally followed by
+// the colon that turns it into an object key), a number, or a literal.
+// An unterminated quote does not span newlines, so malformed JSON is still
+// highlighted line by line.
+const jsonTokenRe =
+  /("(?:[^"\\\r\n]|\\.)*")(\s*:)?|(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b/g;
+
+// highlightJson renders JSON text as HTML with colored tokens. Invalid JSON
+// gets highlighted as far as possible; the rest is shown as plain text.
+function highlightJson(text) {
+  let html = '';
+  let last = 0;
+  jsonTokenRe.lastIndex = 0;
+  let m;
+  while ((m = jsonTokenRe.exec(text)) !== null) {
+    html += escapeHtml(text.slice(last, m.index));
+    if (m[1] !== undefined) {
+      html += '<span class="' + (m[2] !== undefined ? 'tk-key' : 'tk-str') + '">' +
+        escapeHtml(m[1]) + '</span>';
+      if (m[2] !== undefined) html += escapeHtml(m[2]); // the colon after a key
+    } else if (m[3] !== undefined) {
+      html += '<span class="tk-num">' + escapeHtml(m[3]) + '</span>';
+    } else {
+      html += '<span class="tk-lit">' + escapeHtml(m[4]) + '</span>';
+    }
+    last = m.index + m[0].length;
+  }
+  // The extra newline keeps the overlay height in sync when the text ends
+  // with a line break (browsers drop a trailing newline in <pre>).
+  return html + escapeHtml(text.slice(last)) + '\n';
+}
+
+// refreshJsonHighlight re-renders the overlay layer from the textarea value.
+function refreshJsonHighlight() {
+  $('#json-highlight').innerHTML = highlightJson($('#json-editor').value);
+  syncJsonHighlight();
+}
+
+// syncJsonHighlight copies the textarea scroll position to the overlay.
+function syncJsonHighlight() {
+  const ta = $('#json-editor');
+  const pre = $('#json-highlight');
+  pre.scrollTop = ta.scrollTop;
+  pre.scrollLeft = ta.scrollLeft;
+}
+
+// ---------- profile statistics (Xray traffic counters) ----------
+
+// fmtBytes renders a byte count with a binary unit suffix.
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return (i === 0 ? n : n.toFixed(1)) + ' ' + units[i];
+}
+
+// statsTagLabel localizes the well-known Xray counter tags (the outbound
+// tags generated by the app); unknown tags are shown as-is.
+function statsTagLabel(tag) {
+  const keys = { proxy: 'stats.tag.proxy', direct: 'stats.tag.direct', block: 'stats.tag.block', mixed: 'stats.tag.mixed' };
+  const key = keys[tag];
+  return key ? I18N.t(key) : tag;
+}
+
+// renderStatsTable renders one counter group (inbound / outbound / user) as
+// a table with per-row and total uplink/downlink/sum columns.
+function renderStatsTable(titleKey, rows) {
+  if (!rows || !rows.length) return '';
+  let sumUp = 0, sumDown = 0;
+  const body = rows.map((r) => {
+    sumUp += Number(r.uplink) || 0;
+    sumDown += Number(r.downlink) || 0;
+    return `<tr><td>${escapeHtml(statsTagLabel(r.tag))}</td>` +
+      `<td class="num">↑ ${escapeHtml(fmtBytes(r.uplink))}</td>` +
+      `<td class="num">↓ ${escapeHtml(fmtBytes(r.downlink))}</td>` +
+      `<td class="num">${escapeHtml(fmtBytes((Number(r.uplink) || 0) + (Number(r.downlink) || 0)))}</td></tr>`;
+  }).join('');
+  return `<table class="stats-table">
+    <thead><tr><th colspan="4">${escapeHtml(I18N.t(titleKey))}</th></tr>
+    <tr><th>${escapeHtml(I18N.t('stats.column'))}</th><th class="num">↑ ${escapeHtml(I18N.t('stats.up'))}</th><th class="num">↓ ${escapeHtml(I18N.t('stats.down'))}</th><th class="num">${escapeHtml(I18N.t('stats.total'))}</th></tr></thead>
+    <tbody>${body}
+    <tr class="stats-total"><td>${escapeHtml(I18N.t('stats.total'))}</td><td class="num">↑ ${escapeHtml(fmtBytes(sumUp))}</td><td class="num">↓ ${escapeHtml(fmtBytes(sumDown))}</td><td class="num">${escapeHtml(fmtBytes(sumUp + sumDown))}</td></tr>
+    </tbody></table>`;
+}
+
+// refreshProfileStats loads and renders the statistics of the selected profile.
+async function refreshProfileStats() {
+  if (!state.current) return;
+  const name = state.current.name;
+  const box = $('#stats-body');
+  const status = $('#stats-status');
+  try {
+    const res = await api('/profiles/' + encodeURIComponent(name) + '/stats');
+    if (!state.current || state.current.name !== name || state.editMode !== 'stats') return;
+    const hasData = (res.inbound?.length || res.outbound?.length || res.users?.length);
+    if (res.running) {
+      status.textContent = I18N.t('stats.running', { time: new Date(res.updatedAt).toLocaleTimeString() });
+    } else if (res.stale && hasData) {
+      status.textContent = I18N.t('stats.stale', { time: new Date(res.updatedAt).toLocaleString() });
+    } else {
+      status.textContent = I18N.t('stats.empty');
+    }
+    const tables = renderStatsTable('stats.inbound', res.inbound) +
+      renderStatsTable('stats.outbound', res.outbound) +
+      renderStatsTable('stats.users', res.users);
+    box.innerHTML =
+      (res.check ? renderLastCheck(res.check) : '') +
+      (tables || (hasData ? '' : `<div class="muted">${escapeHtml(I18N.t('stats.noCounters'))}</div>`));
+  } catch (e) {
+    status.textContent = '';
+    box.innerHTML = `<div class="bad">${escapeHtml(I18N.t('stats.error', { msg: e.message }))}</div>`;
+  }
 }
 
 async function deleteProfile() {
@@ -845,6 +1035,16 @@ function renderTestResult(res) {
   return head + (res.steps ?? []).map(testStepLine).join('');
 }
 
+// renderLastCheck renders the persisted result of the last connection check
+// (run automatically on profile start or triggered manually) for the stats tab.
+function renderLastCheck(check) {
+  const when = new Date(check.checkedAt).toLocaleString();
+  return `<div class="stats-check">` +
+    `<div class="stats-check-title">${escapeHtml(I18N.t('stats.checkTitle'))} — ${escapeHtml(when)}</div>` +
+    renderTestResult(check) +
+    `</div>`;
+}
+
 // ---------- start/stop ----------
 
 async function startSelected() {
@@ -1082,6 +1282,7 @@ function onLangChange(lang) {
     renderSubscriptions();
     $('#btn-subs-ok').textContent = I18N.t(subsState.editingId ? 'subs.save' : 'subs.add');
   }
+  if (state.editMode === 'stats') refreshProfileStats();
   refreshStatus();
   refreshLogs();
 }
@@ -1101,7 +1302,10 @@ function init() {
     b.onclick = () => switchTab(b.dataset.tab);
   });
   $('#btn-json-format').onclick = formatJson;
-  $('#json-editor').addEventListener('input', () => { state.jsonDirty = true; });
+  $('#json-full-view').addEventListener('change', (e) => setJsonFullView(e.target.checked));
+  $('#json-editor').addEventListener('input', () => { state.jsonDirty = true; refreshJsonHighlight(); });
+  $('#json-editor').addEventListener('scroll', syncJsonHighlight);
+  $('#btn-stats-refresh').onclick = refreshProfileStats;
 
   $('#btn-add').onclick = () => { $('#new-profile-name').value = ''; $('#name-dialog').showModal(); };
   $('#btn-name-cancel').onclick = () => $('#name-dialog').close();
@@ -1145,6 +1349,12 @@ function init() {
   refreshLogs();
   setInterval(refreshStatus, 2000);
   setInterval(() => { if ($('#logs-auto').checked) refreshLogs(); }, 3000);
+  // The stats tab refreshes while it is visible.
+  setInterval(() => {
+    if (state.current && state.editMode === 'stats' && !$('#stats-block').classList.contains('hidden')) {
+      refreshProfileStats();
+    }
+  }, 3000);
 }
 
 document.addEventListener('DOMContentLoaded', init);

@@ -17,21 +17,15 @@ func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "err.profileNotFound")
 		return
 	}
-	st, err := s.store.LoadSettings()
+	px, err := s.proxyInfoFor(name)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	px := tester.ProxyInfo{
-		Listen: st.MixedListen,
-		Port:   st.MixedPort,
-		User:   st.MixedUser,
-		Pass:   st.MixedPass,
-		// Testing via the proxy only makes sense if Xray is running
-		// with exactly this profile.
-		Running: s.runner.Status().Running && s.runner.CurrentProfile() == name,
-	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	writeJSON(w, http.StatusOK, tester.Run(ctx, p, px))
+	res := tester.Run(ctx, p, px)
+	// Keep the manual result as the last check for the statistics tab.
+	saveConnCheck(s.store, name, res)
+	writeJSON(w, http.StatusOK, res)
 }

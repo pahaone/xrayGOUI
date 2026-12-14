@@ -187,7 +187,7 @@ func TestBuildXrayConfigRouting(t *testing.T) {
 		"protocol": "vless",
 		"settings": map[string]any{},
 	}}
-	cfg := BuildXrayConfig(p, st, "a.log", "e.log")
+	cfg := BuildXrayConfig(p, st, "a.log", "e.log", 0)
 	// No stored spec: the default presets (private ranges + torrent) are on.
 	if cfg.Routing == nil {
 		t.Fatal("routing section missing for a profile without a stored spec")
@@ -206,7 +206,7 @@ func TestBuildXrayConfigRouting(t *testing.T) {
 			{Enabled: false, Action: RoutingActionDirect, Domain: []string{"off.example"}},
 		},
 	}
-	cfg = BuildXrayConfig(p, st, "a.log", "e.log")
+	cfg = BuildXrayConfig(p, st, "a.log", "e.log", 0)
 	if cfg.Routing == nil {
 		t.Fatal("routing section missing")
 	}
@@ -248,7 +248,7 @@ func TestDefaultRoutingSpec(t *testing.T) {
 	// The generated config of a spec-less profile carries the preset rules.
 	st := DefaultSettings()
 	p := &Profile{Name: "test"}
-	cfg := BuildXrayConfig(p, st, "a.log", "e.log")
+	cfg := BuildXrayConfig(p, st, "a.log", "e.log", 0)
 	rules, _ := cfg.Routing["rules"].([]any)
 	if len(rules) != 2 {
 		t.Errorf("config rules = %d, want 2 (default presets)", len(rules))
@@ -256,7 +256,7 @@ func TestDefaultRoutingSpec(t *testing.T) {
 
 	// A stored spec replaces the defaults entirely (even when empty).
 	st.Routing = &RoutingSpec{Rules: []RoutingRuleSpec{}}
-	cfg = BuildXrayConfig(p, st, "a.log", "e.log")
+	cfg = BuildXrayConfig(p, st, "a.log", "e.log", 0)
 	if cfg.Routing != nil {
 		t.Errorf("routing = %v, want nil for an empty stored spec", cfg.Routing)
 	}

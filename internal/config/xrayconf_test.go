@@ -2,6 +2,37 @@ package config
 
 import "testing"
 
+// TestBuildXrayConfigStats checks that a positive stats port emits the
+// api/stats/policy sections that enable the Xray traffic statistics, and
+// that a non-positive port leaves the config without them.
+func TestBuildXrayConfigStats(t *testing.T) {
+	st := DefaultSettings()
+	p := &Profile{Name: "test"}
+
+	cfg := BuildXrayConfig(p, st, "a.log", "e.log", 12345)
+	if cfg.API == nil || cfg.Stats == nil || cfg.Policy == nil {
+		t.Fatalf("stats sections missing: api=%v stats=%v policy=%v", cfg.API, cfg.Stats, cfg.Policy)
+	}
+	if cfg.API.Listen != "127.0.0.1:12345" {
+		t.Errorf("api.listen = %q, want 127.0.0.1:12345", cfg.API.Listen)
+	}
+	if len(cfg.API.Services) != 1 || cfg.API.Services[0] != "StatsService" {
+		t.Errorf("api.services = %v, want [StatsService]", cfg.API.Services)
+	}
+	sys := cfg.Policy.System
+	if sys == nil || !sys.StatsInboundUplink || !sys.StatsInboundDownlink ||
+		!sys.StatsOutboundUplink || !sys.StatsOutboundDownlink {
+		t.Errorf("policy.system.stats = %+v, want all four flags on", sys)
+	}
+
+	// The serialized config must carry "stats": {} (the mere presence of the
+	// section enables the counters in Xray) and the policy flags.
+	cfg = BuildXrayConfig(p, st, "a.log", "e.log", 0)
+	if cfg.API != nil || cfg.Stats != nil || cfg.Policy != nil {
+		t.Errorf("stats sections must be absent for port 0: %+v", cfg)
+	}
+}
+
 // TestEchConfigListRoundTrip checks that the ECH configuration is emitted
 // into tlsSettings only for TLS security and survives the spec round-trip.
 // REALITY has no ECH support in Xray-core, so it must never be emitted.

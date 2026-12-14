@@ -212,6 +212,33 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, newProfileView(p))
 }
 
+// handleGetFullConfig returns the generated config.json of a profile: the
+// complete Xray configuration (log, inbounds, outbounds, routing). The web UI
+// shows it in the read-only "full config" view of the JSON tab.
+func (s *Server) handleGetFullConfig(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	// GetProfile validates the name and reports a missing profile.
+	if _, err := s.store.GetProfile(name); err != nil {
+		if os.IsNotExist(err) {
+			writeError(w, http.StatusNotFound, "err.profileNotFound")
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	data, err := os.ReadFile(s.store.ProfileConfigPath(name))
+	if err != nil {
+		if os.IsNotExist(err) {
+			writeError(w, http.StatusNotFound, "err.profileNotFound")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write(data)
+}
+
 // checkOutbound validates a raw outbound object; it returns an i18n error key
 // (empty when valid) and the placeholder values for that key.
 func checkOutbound(o map[string]any) (string, map[string]string) {

@@ -4,6 +4,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"sync"
 	"time"
 
 	"xraygoui/internal/config"
@@ -22,6 +23,10 @@ type Server struct {
 	proxy  proxy.Controller
 	subs   *subscription.Manager
 	geo    *geodata.Manager
+
+	// connCheckMu serializes the background connection checks started
+	// after a profile (re)start (see conncheck.go).
+	connCheckMu sync.Mutex
 }
 
 // New creates the server and starts the subscription background updater.
@@ -59,6 +64,8 @@ func (s *Server) Router() http.Handler {
 	mux.HandleFunc("GET /api/profiles/{name}", s.handleGetProfile)
 	mux.HandleFunc("PUT /api/profiles/{name}", s.handleUpdateProfile)
 	mux.HandleFunc("DELETE /api/profiles/{name}", s.handleDeleteProfile)
+	mux.HandleFunc("GET /api/profiles/{name}/stats", s.handleProfileStats)
+	mux.HandleFunc("GET /api/profiles/{name}/fullconfig", s.handleGetFullConfig)
 	mux.HandleFunc("POST /api/profiles/convert", s.handleConvertProfile)
 	mux.HandleFunc("POST /api/start/{name}", s.handleStart)
 	mux.HandleFunc("POST /api/stop", s.handleStop)

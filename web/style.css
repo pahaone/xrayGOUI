@@ -175,6 +175,26 @@ body.resizing-side #editor { pointer-events: none; }
   gap: 12px; margin-bottom: 6px;
 }
 .json-head .hint { margin: 0; }
+.json-controls { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+/* Syntax-highlighted JSON editor: the transparent textarea sits on top of a
+   <pre> overlay that renders the colored tokens (kept in sync by app.js). */
+.json-wrap { display: grid; }
+.json-wrap > * { grid-area: 1 / 1; min-width: 0; }
+.json-highlight {
+  margin: 0;
+  font-family: Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.45;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel2);
+  white-space: pre;
+  tab-size: 2;
+  color: #b6bcc6;
+  overflow: hidden;
+  pointer-events: none;
+}
 .json-editor {
   font-family: Consolas, monospace;
   font-size: 12.5px;
@@ -182,8 +202,54 @@ body.resizing-side #editor { pointer-events: none; }
   min-height: 300px;
   white-space: pre;
   tab-size: 2;
-  color: #b6bcc6;
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
 }
+.json-editor::selection { background: rgba(79, 140, 255, .35); }
+/* JSON token colors (VS Code Dark+ style) */
+.tk-key { color: #9cdcfe; }
+.tk-str { color: #ce9178; }
+.tk-num { color: #b5cea8; }
+.tk-lit { color: #569cd6; }
+
+/* ---------- profile statistics (Xray traffic counters) ---------- */
+
+.stats-head {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 10px;
+}
+.stats-head .hint { margin: 0; }
+.stats-head .spacer { flex: 1; }
+.stats-body { display: flex; flex-direction: column; gap: 14px; }
+.stats-check { display: flex; flex-direction: column; gap: 6px; }
+.stats-check-title { font-weight: 600; }
+.stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+.stats-table th, .stats-table td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  text-align: left;
+}
+.stats-table thead tr:first-child th {
+  background: var(--panel2);
+  color: var(--muted);
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: .5px;
+}
+.stats-table thead tr:nth-child(2) th { color: var(--muted); font-weight: 600; }
+.stats-table td.num, .stats-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats-table tr.stats-total td { font-weight: 600; background: var(--panel2); }
+.stats-table td:first-child { word-break: break-word; }
 
 fieldset {
   border: 1px solid var(--border);
