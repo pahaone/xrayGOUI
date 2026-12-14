@@ -35,7 +35,7 @@ func main() {
 	appDir := filepath.Join(distDir, "xraygoui")
 
 	if err := os.RemoveAll(appDir); err != nil {
-		log.Fatalf("не удалось очистить %s: %v", appDir, err)
+		log.Fatalf("failed to clean %s: %v", appDir, err)
 	}
 	if err := os.MkdirAll(appDir, 0o755); err != nil {
 		log.Fatal(err)
@@ -48,35 +48,35 @@ func main() {
 	if err := buildApp(root, filepath.Join(appDir, exeName)); err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("собран %s", exeName)
+	log.Printf("built %s", exeName)
 
 	if err := copyDir(filepath.Join(root, "web"), filepath.Join(appDir, "web")); err != nil {
-		log.Fatalf("не удалось скопировать web/: %v", err)
+		log.Fatalf("failed to copy web/: %v", err)
 	}
-	log.Print("скопирована папка web/")
+	log.Print("copied web/")
 
 	if err := copyDir(filepath.Join(root, "Xray"), filepath.Join(appDir, "Xray")); err != nil {
-		log.Fatalf("не удалось скопировать Xray/: %v", err)
+		log.Fatalf("failed to copy Xray/: %v", err)
 	}
-	log.Print("скопирована папка Xray/")
+	log.Print("copied Xray/")
 
 	if err := os.MkdirAll(filepath.Join(appDir, "data"), 0o755); err != nil {
 		log.Fatal(err)
 	}
-	log.Print("создана папка data/")
+	log.Print("created data/")
 
 	if !skipZip {
 		zipPath := filepath.Join(distDir, "xraygoui-dist.zip")
 		if err := zipDir(appDir, zipPath); err != nil {
-			log.Fatalf("не удалось создать архив: %v", err)
+			log.Fatalf("failed to create archive: %v", err)
 		}
 		size, _ := fileSize(zipPath)
-		log.Printf("архив создан: %s (%s)", zipPath, humanSize(size))
+		log.Printf("archive created: %s (%s)", zipPath, humanSize(size))
 	}
 
 	total, err := dirSize(appDir)
 	if err == nil {
-		log.Printf("дистрибутив готов: %s (%s)", appDir, humanSize(total))
+		log.Printf("distribution ready: %s (%s)", appDir, humanSize(total))
 	}
 }
 
@@ -92,7 +92,7 @@ func findModuleRoot() (string, error) {
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", fmt.Errorf("go.mod не найден выше %s", dir)
+			return "", fmt.Errorf("go.mod not found above %s", dir)
 		}
 		dir = parent
 	}
@@ -227,9 +227,9 @@ func dirSize(dir string) (int64, error) {
 func humanSize(n int64) string {
 	const unit = 1024
 	if n < unit {
-		return fmt.Sprintf("%d Б", n)
+		return fmt.Sprintf("%d B", n)
 	}
-	units := []string{"КБ", "МБ", "ГБ"}
+	units := []string{"KB", "MB", "GB"}
 	value := float64(n)
 	for _, u := range units {
 		value /= unit
@@ -237,5 +237,5 @@ func humanSize(n int64) string {
 			return fmt.Sprintf("%.1f %s", value, u)
 		}
 	}
-	return fmt.Sprintf("%.1f ТБ", value/unit)
+	return fmt.Sprintf("%.1f TB", value/unit)
 }

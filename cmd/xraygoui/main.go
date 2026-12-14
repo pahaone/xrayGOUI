@@ -47,7 +47,7 @@ func main() {
 	if root == "" {
 		exe, err := os.Executable()
 		if err != nil {
-			log.Fatalf("не удалось определить путь к исполняемому файлу: %v", err)
+			log.Fatalf("failed to determine executable path: %v", err)
 		}
 		root = filepath.Dir(exe)
 	}
@@ -62,20 +62,20 @@ func main() {
 	}
 	store, err := config.NewStore(dataDir)
 	if err != nil {
-		log.Fatalf("не удалось создать папку данных: %v", err)
+		log.Fatalf("failed to create data folder: %v", err)
 	}
 	settings, err := store.LoadSettings()
 	if err != nil {
-		log.Fatalf("не удалось загрузить настройки: %v", err)
+		log.Fatalf("failed to load settings: %v", err)
 	}
 	if portFlag > 0 {
 		if portFlag < 1 || portFlag > 65535 {
-			log.Fatalf("порт -port должен быть от 1 до 65535")
+			log.Fatalf("-port must be between 1 and 65535")
 		}
 		settings.WebPort = portFlag
 	}
 	if err := store.SaveSettings(settings); err != nil {
-		log.Fatalf("не удалось сохранить настройки: %v", err)
+		log.Fatalf("failed to save settings: %v", err)
 	}
 
 	xrayExe := filepath.Join(root, "Xray", "xray.exe")
@@ -83,11 +83,11 @@ func main() {
 		xrayExe = filepath.Join(root, "Xray", "xray")
 	}
 	if _, err := os.Stat(xrayExe); err != nil {
-		log.Fatalf("Xray не найден: %s", xrayExe)
+		log.Fatalf("Xray not found: %s", xrayExe)
 	}
 	webDir := filepath.Join(root, "web")
 	if _, err := os.Stat(filepath.Join(webDir, "index.html")); err != nil {
-		log.Fatalf("веб-интерфейс не найден: %s", webDir)
+		log.Fatalf("web interface not found: %s", webDir)
 	}
 
 	rn := runner.New(xrayExe)
@@ -98,7 +98,7 @@ func main() {
 	geoDir := filepath.Join(root, "geodata")
 	geo, err := geodata.NewManager(dataDir, geoDir, filepath.Dir(xrayExe))
 	if err != nil {
-		log.Fatalf("не удалось создать папку geo-данных: %v", err)
+		log.Fatalf("failed to create geo-data folder: %v", err)
 	}
 	rn.SetAssetDir(geoDir)
 	geo.Start()
@@ -124,8 +124,8 @@ func main() {
 			browser.Open(url)
 		}()
 	}
-	log.Printf("xrayGOUI %s: веб-интерфейс доступен по адресу %s", version.Current(), url)
-	log.Printf("xrayGOUI: данные хранятся в %s", dataDir)
+	log.Printf("xrayGOUI %s: web interface available at %s", version.Current(), url)
+	log.Printf("xrayGOUI: data stored in %s", dataDir)
 	// Resume the profile that was running when the application was last shut
 	// down, after cleaning up the leftovers of a previous instance. The work
 	// runs in the background: the orphan scan queries Win32_Process and may
@@ -137,7 +137,7 @@ func main() {
 		// leftovers and remember the profiles they served.
 		orphanConfigs, err := runner.KillOrphanXray(xrayExe)
 		if err != nil {
-			log.Printf("xrayGOUI: проверка осиротевших процессов Xray не удалась: %v", err)
+			log.Printf("xrayGOUI: failed to check for orphaned Xray processes: %v", err)
 		}
 		// The marker remembers the profile running at the previous shutdown
 		// (see SaveLastProfile in the OnExit callback below). It is consumed

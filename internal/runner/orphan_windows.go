@@ -60,7 +60,7 @@ func KillOrphanXray(exePath string) ([]string, error) {
 		if err := proc.Kill(); err != nil {
 			continue // already gone
 		}
-		log.Printf("xrayGOUI: остановлен осиротевший процесс Xray (PID %d)", pid)
+		log.Printf("xrayGOUI: stopped orphaned Xray process (PID %d)", pid)
 		if len(fields) == 3 {
 			if cfg := configPathFromCommandLine(fields[2]); cfg != "" {
 				configs = append(configs, cfg)
