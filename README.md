@@ -10,34 +10,25 @@ A portable web interface for configuring and running [Xray](https://xtls.github.
 - **Mixed port**: Xray runs with a socks-inbound that accepts both HTTP and SOCKS proxies on a single port (default `127.0.0.1:10808`).
 - **Routing**: the 🔀 button in the header opens the routing dialog — the traffic-splitting rules are global and shared by all profiles: block, send direct, or route through the proxy server, filtered by domains, exact domains, `geosite.dat` / `geoip.dat` tags, IP/CIDR, ports, protocols and network. Domain resolution strategy — `AsIs` / `IPIfNonMatch` / `IPOnDemand`. Two built-in preset rules are added by default (marked with a "preset" badge): private IP addresses and BitTorrent traffic — direct; edit, disable or delete them like ordinary rules. Saving the rules regenerates the configs of all profiles and restarts Xray if it is running.
 - **Geo data**: `geoip.dat` / `geosite.dat` are stored in the dedicated `geodata\` folder and are downloaded/refreshed automatically (preset links from the v2rayA/dist-v2ray-rules-dat repository, update interval 48 hours by default; the URLs, the interval and auto-update can be configured in the settings dialog ⚙). Pre-existing files in the `Xray\` folder are migrated on the first start; Xray reads the files from `geodata\` via the `xray.location.asset` environment variable.
+- **Xray core updates**: the app checks GitHub for fresh Xray-core releases (the same source as the official `install-release.sh` script) and can install or update `Xray\xray.exe` right from the settings dialog — including the first install when no core is present. The downloaded archive is verified against the SHA256 digest published by GitHub; a running Xray is stopped and restarted automatically. API: `GET /api/xrayupdate`, `POST /api/xrayupdate/check`, `POST /api/xrayupdate/install`.
 - **Versioning**: semantic `MAJOR.MINOR.PATCH` versions; the app version and the Xray core version (detected via `xray version`) are shown as badges in the UI header and available via `xraygoui.exe -version` and `GET /api/status` (`version` and `xrayVersion` fields). See [VERSIONING.md](VERSIONING.md).
 - **System tray**: while running, the app shows an icon in the notification area next to the clock. The context menu provides «Открыть интерфейс» (open the web UI in the browser) and «Завершить» (stop Xray and close the app). On Windows build with `-H=windowsgui` to run without a console window (see below).
 
-## Requirement: Xray must be downloaded separately
+## Xray core: install or update from the app
 
-This program does **not** include the Xray core. Before running it, you need to
-download it separately from the official repository:
-<https://github.com/XTLS/Xray-core> (binaries on the
-[releases page](https://github.com/XTLS/Xray-core/releases)).
+This program does **not** include the Xray core, but it can download it for
+you. Open the settings dialog (⚙), find the «Xray core» section and press
+«Install» — the latest release is fetched from the official repository
+<https://github.com/XTLS/Xray-core>, its SHA256 digest (published by GitHub)
+is verified and the binary is placed into the `Xray\` folder. When a fresh
+release appears, the same button turns into «Update»; the check runs in the
+background every 6 hours and can be forced manually.
 
-Take the archive for your platform (for Windows — `Xray-windows-64.zip`) and
-place its contents into the `Xray\` folder next to `xraygoui.exe`, so that at
-least the following files are present:
-
-```
-Xray\
-├── xray.exe        — the Xray binary (mandatory)
-├── geoip.dat       — optional (migrated to geodata\ on the first start)
-└── geosite.dat     — optional (migrated to geodata\ on the first start)
-```
-
-The geo files are no longer required here: the application downloads and
-refreshes them into the `geodata\` folder automatically (see the settings
-dialog).
-
-If `Xray\xray.exe` is missing, the application will not start and will report:
-`Xray не найден` ("Xray not found"). The `Xray\` folder is excluded from git
-(see `.gitignore`), which is why it has to be filled in manually.
+Alternatively, download the core manually: take the archive for your platform
+(for Windows — `Xray-windows-64.zip`) from the
+[releases page](https://github.com/XTLS/Xray-core/releases) and place its
+contents into the `Xray\` folder next to `xraygoui.exe`, so that at least
+`xray.exe` is present.
 
 ## Structure
 
@@ -58,6 +49,7 @@ xrayGOUI\
     ├── runner\         — starting/stopping the Xray process
     ├── proxy\          — OS system proxy (Windows: HKCU registry)
     ├── tester\         — connection test (DNS, TCP, TLS, proxy)
+    ├── xrayupdate\     — Xray core release check + install/update
     ├── browser\        — opening URLs in the default browser
     ├── tray\           — system tray icon and context menu
     └── server\         — HTTP server and REST API

@@ -12,17 +12,19 @@ import (
 	"xraygoui/internal/proxy"
 	"xraygoui/internal/runner"
 	"xraygoui/internal/subscription"
+	"xraygoui/internal/xrayupdate"
 )
 
 // Server is the application HTTP server.
 type Server struct {
-	store  *config.Store
-	runner *runner.Runner
-	exe    string
-	webDir string
-	proxy  proxy.Controller
-	subs   *subscription.Manager
-	geo    *geodata.Manager
+	store     *config.Store
+	runner    *runner.Runner
+	exe       string
+	webDir    string
+	proxy     proxy.Controller
+	subs      *subscription.Manager
+	geo       *geodata.Manager
+	xrayUpd   *xrayupdate.Manager
 
 	// connCheckMu serializes the background connection checks started
 	// after a profile (re)start (see conncheck.go).
@@ -30,14 +32,15 @@ type Server struct {
 }
 
 // New creates the server and starts the subscription background updater.
-func New(store *config.Store, rn *runner.Runner, exe, webDir string, geo *geodata.Manager) *Server {
+func New(store *config.Store, rn *runner.Runner, exe, webDir string, geo *geodata.Manager, xrayUpd *xrayupdate.Manager) *Server {
 	s := &Server{
-		store:  store,
-		runner: rn,
-		exe:    exe,
-		webDir: webDir,
-		proxy:  proxy.NewController(),
-		geo:    geo,
+		store:   store,
+		runner:  rn,
+		exe:     exe,
+		webDir:  webDir,
+		proxy:   proxy.NewController(),
+		geo:     geo,
+		xrayUpd: xrayUpd,
 	}
 	s.subs = subscription.NewManager(store.DataDir(), store)
 	s.subs.IsRunning = func(name string) bool { return rn.CurrentProfile() == name }
@@ -82,6 +85,9 @@ func (s *Server) Router() http.Handler {
 	mux.HandleFunc("GET /api/geodata", s.handleGetGeodata)
 	mux.HandleFunc("PUT /api/geodata", s.handlePutGeodata)
 	mux.HandleFunc("POST /api/geodata/update", s.handleUpdateGeodata)
+	mux.HandleFunc("GET /api/xrayupdate", s.handleGetXrayUpdate)
+	mux.HandleFunc("POST /api/xrayupdate/check", s.handleCheckXrayUpdate)
+	mux.HandleFunc("POST /api/xrayupdate/install", s.handleInstallXrayUpdate)
 	mux.Handle("/", http.FileServer(http.Dir(s.webDir)))
 	return mux
 }

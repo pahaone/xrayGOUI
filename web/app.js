@@ -5,6 +5,7 @@ const $ = (sel) => document.querySelector(sel);
 const state = {
   settings: null,
   geo: null, // geodata settings + file states (settings dialog)
+  xrayUpd: null, // Xray core state: installed/latest version (settings dialog)
   profiles: [],
   current: null, // profile being edited: { name, outbound (raw), spec (form view) }
   status: null,
@@ -1079,7 +1080,11 @@ async function toggleSystemProxy(enable) {
 // ---------- settings ----------
 
 function openSettings() {
-  Promise.all([api('/settings'), api('/geodata').catch(() => null)]).then(([st, geo]) => {
+  Promise.all([
+    api('/settings'),
+    api('/geodata').catch(() => null),
+    api('/xrayupdate').catch(() => null),
+  ]).then(([st, geo, xrayUpd]) => {
     state.settings = st;
     $('#set-mixed-port').value = st.mixedPort;
     $('#set-mixed-listen').value = st.mixedListen;
@@ -1090,6 +1095,7 @@ function openSettings() {
     $('#set-log-level').value = st.logLevel ?? 'warning';
     $('#set-dns').value = (st.dns ?? []).join(', ');
     if (geo) renderGeoSettings(geo);
+    if (xrayUpd) renderXrayUpdate(xrayUpd);
     updateAuthVisibility();
     $('#settings-dialog').showModal();
   }).catch((e) => toast(e.message, true));
@@ -1134,6 +1140,87 @@ async function updateGeodataNow() {
     else toast(I18N.t('toast.geoUpdated'));
   } catch (e) { toast(e.message, true); }
   btn.disabled = false;
+}
+
+// ---------- Xray core update ----------
+
+// renderXrayUpdate shows the installed/latest Xray versions and configures
+// the check/install buttons.
+function renderXrayUpdate(st) {
+  state.xrayUpd = st;
+  const lines = [];
+  if (st.installed) {
+    lines.push(I18N.t('xrayupd.installed', { version: 'v' + (st.installedVersion || I18N.t('xrayupd.unknown')) }));
+  } else {
+    lines.push(I18N.t('xrayupd.notInstalled'));
+  }
+  if (st.latestVersion) {
+    if (st.updateAvailable) {
+      lines.push(I18N.t('xrayupd.available', { version: 'v' + st.latestVersion }));
+    } else if (st.installed) {
+      lines.push(I18N.t('xrayupd.upToDate'));
+    }
+    if (st.publishedAt) {
+      lines.push(I18N.t('xrayupd.published', { date: new Date(st.publishedAt).toLocaleDateString() }));
+    }
+  } else if (st.checkError) {
+    lines.push(I18N.t('xrayupd.checkError', { msg: st.checkError }));
+  } else if (!st.checkedAt || st.checkedAt === '0001-01-01T00:00:00Z') {
+    lines.push(I18N.t('xrayupd.notChecked'));
+  }
+  if (st.checkError && st.latestVersion) {
+    lines.push(I18N.t('xrayupd.checkError', { msg: st.checkError }));
+  }
+  $('#xrayupd-status').innerHTML = lines.map((l) => '<div>' + escapeHtml(l) + '</div>').join('');
+
+  const btn = $('#btn-xrayupd-install');
+  const canInstall = st.supported && !st.installing &&
+    (!st.installed || (st.updateAvailable && st.latestVersion));
+  btn.classList.toggle('hidden', !canInstall);
+  if (canInstall) {
+    if (st.installed) btn.textContent = I18N.t('xrayupd.update', { version: 'v' + st.latestVersion });
+    else btn.textContent = I18N.t('xrayupd.install', { version: st.latestVersion ? 'v' + st.latestVersion : '' });
+  }
+  btn.disabled = st.installing;
+}
+
+// checkXrayUpdate forces an immediate check for a fresh release.
+async function checkXrayUpdate() {
+  const btn = $('#btn-xrayupd-check');
+  btn.disabled = true;
+  btn.textContent = I18N.t('xrayupd.checking');
+  try {
+    const st = await postJSON('/xrayupdate/check', {});
+    renderXrayUpdate(st);
+    if (st.checkError) toast(I18N.t('xrayupd.checkError', { msg: st.checkError }), true);
+    else if (st.updateAvailable || !st.installed) toast(I18N.t('xrayupd.foundUpdate', { version: 'v' + st.latestVersion }));
+    else toast(I18N.t('xrayupd.upToDate'));
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false;
+  btn.textContent = I18N.t('xrayupd.check');
+}
+
+// installXrayUpdate installs or updates the Xray binary; a running Xray is
+// stopped and restarted by the backend.
+async function installXrayUpdate() {
+  const st = state.xrayUpd;
+  const version = st?.latestVersion ? 'v' + st.latestVersion : '';
+  if (!confirm(I18N.t('xrayupd.confirm', { version }))) return;
+  const btn = $('#btn-xrayupd-install');
+  const checkBtn = $('#btn-xrayupd-check');
+  btn.disabled = true;
+  checkBtn.disabled = true;
+  btn.textContent = I18N.t('xrayupd.installing');
+  try {
+    const res = await postJSON('/xrayupdate/install', {});
+    toast(I18N.t(st?.installed ? 'toast.xrayUpdUpdated' : 'toast.xrayUpdInstalled', { version: 'v' + (res.version || '') }));
+    $('#settings-dialog').close();
+    refreshStatus();
+  } catch (e) {
+    toast(e.message, true);
+    try { renderXrayUpdate(await api('/xrayupdate')); } catch { /* ignore */ }
+  }
+  checkBtn.disabled = false;
 }
 
 function updateAuthVisibility() {
@@ -1332,6 +1419,8 @@ function init() {
   $('#btn-settings-cancel').onclick = () => $('#settings-dialog').close();
   $('#btn-settings-save').onclick = saveSettings;
   $('#btn-geo-update').onclick = updateGeodataNow;
+  $('#btn-xrayupd-check').onclick = checkXrayUpdate;
+  $('#btn-xrayupd-install').onclick = installXrayUpdate;
   $('#set-mixed-auth').onchange = updateAuthVisibility;
 
   $('#btn-logs').onclick = refreshLogs;

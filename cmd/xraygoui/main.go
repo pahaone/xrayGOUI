@@ -21,6 +21,7 @@ import (
 	"xraygoui/internal/server"
 	"xraygoui/internal/tray"
 	"xraygoui/internal/version"
+	"xraygoui/internal/xrayupdate"
 )
 
 func main() {
@@ -83,7 +84,10 @@ func main() {
 		xrayExe = filepath.Join(root, "Xray", "xray")
 	}
 	if _, err := os.Stat(xrayExe); err != nil {
-		log.Fatalf("Xray not found: %s", xrayExe)
+		// Xray may be missing on a fresh install: the web interface still
+		// starts and the core can be downloaded from the settings dialog
+		// (see internal/xrayupdate).
+		log.Printf("xrayGOUI: Xray not found (%s) — install it from the settings dialog", xrayExe)
 	}
 	webDir := filepath.Join(root, "web")
 	if _, err := os.Stat(filepath.Join(webDir, "index.html")); err != nil {
@@ -103,7 +107,13 @@ func main() {
 	rn.SetAssetDir(geoDir)
 	geo.Start()
 
-	srv := server.New(store, rn, xrayExe, webDir, geo)
+	// Xray core updater: checks GitHub for fresh releases in the background
+	// and can install/update Xray\xray.exe on demand.
+	xrayUpd := xrayupdate.New(xrayExe)
+	xrayUpd.SetVersionFn(rn.XrayVersion)
+	xrayUpd.Start()
+
+	srv := server.New(store, rn, xrayExe, webDir, geo, xrayUpd)
 
 	addr := fmt.Sprintf("127.0.0.1:%d", settings.WebPort)
 	url := fmt.Sprintf("http://%s/", addr)

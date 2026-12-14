@@ -49,6 +49,15 @@ func (r *Runner) SetAssetDir(dir string) {
 	r.assetDir = dir
 }
 
+// ResetVersionCache forgets the cached "xray version" result so the next
+// XrayVersion() call probes the (possibly updated) executable again.
+func (r *Runner) ResetVersionCache() {
+	r.verMu.Lock()
+	defer r.verMu.Unlock()
+	r.xrayVersion = ""
+	r.verAttempt = time.Time{}
+}
+
 // Start launches Xray with the given configuration file.
 func (r *Runner) Start(profile, configPath string) error {
 	r.mu.Lock()
