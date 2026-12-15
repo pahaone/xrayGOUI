@@ -68,7 +68,8 @@ func New(store *config.Store, rn *runner.Runner, exe, webDir string, geo *geodat
 	return s
 }
 
-// Router returns an http.Handler with all routes.
+// Router returns an http.Handler with all routes, wrapped in the security
+// middleware (loopback Host / Origin checks; see security.go).
 func (s *Server) Router() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", s.handleStatus)
@@ -107,7 +108,7 @@ func (s *Server) Router() http.Handler {
 	mux.HandleFunc("POST /api/xrayupdate/check", s.handleCheckXrayUpdate)
 	mux.HandleFunc("POST /api/xrayupdate/install", s.handleInstallXrayUpdate)
 	mux.Handle("/", http.FileServer(http.Dir(s.webDir)))
-	return mux
+	return securityMiddleware(mux)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

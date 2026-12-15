@@ -308,6 +308,7 @@ const I18N = {
       'err.speedtestNotRunning': 'запустите профиль, чтобы измерить скорость через прокси',
       'err.speedtestBusy': 'тест скорости уже выполняется',
       'err.speedtestUrl': 'некорректный URL теста скорости (ожидается http:// или https://)',
+      'err.forbidden': 'запрос заблокирован: обращения к локальному интерфейсу только с адреса localhost',
 
       'time.sec': 'с',
       'time.min': 'мин',
@@ -614,6 +615,7 @@ const I18N = {
       'err.speedtestNotRunning': 'start the profile to measure the speed through the proxy',
       'err.speedtestBusy': 'a speed test is already running',
       'err.speedtestUrl': 'invalid speed test URL (http:// or https:// expected)',
+      'err.forbidden': 'request blocked: the local interface only accepts requests addressed to localhost',
 
       'time.sec': 's',
       'time.min': 'min',

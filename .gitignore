@@ -21,5 +21,6 @@ data/
 # Misc
 testConnect.txt
 
-# Cline rules (local agent config)
+# Cline / Roo Code rules (local agent config)
 .clinerules
+.roo/
