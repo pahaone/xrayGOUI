@@ -84,8 +84,10 @@
           <div class="stats-head">
             <span id="stats-status" class="hint"></span>
             <span class="spacer"></span>
+            <button type="button" id="btn-speedtest" class="btn small" data-i18n="speed.btn" data-i18n-title="speed.btn.title">⚡ Тест скорости</button>
             <button type="button" id="btn-stats-refresh" class="btn small" data-i18n="logs.refresh">Обновить</button>
           </div>
+          <div id="speedtest-box"></div>
           <div id="stats-body" class="stats-body"></div>
           <p class="hint" data-i18n="stats.hint">Статистика собирается внутренним API Xray (xray api statsquery) и сбрасывается при перезапуске Xray.</p>
         </div>
@@ -144,6 +146,10 @@
         <label class="wide"><span data-i18n="settings.dns">DNS-серверы (через запятую)</span>
           <input type="text" id="set-dns" placeholder="8.8.8.8, 1.1.1.1">
         </label>
+        <label class="wide"><span data-i18n="settings.speedtestUrl">URL теста скорости</span>
+          <input type="text" id="set-speedtest-url" spellcheck="false" placeholder="https://speed.cloudflare.com/__down?bytes=25000000">
+        </label>
+        <p class="hint wide" data-i18n="settings.speedtestUrlHint">Файл скачивается через прокси запущенного профиля; объём данных задаётся самим URL (например ?bytes=25000000). Пустое поле — эндпоинт по умолчанию.</p>
       </div>
       <fieldset class="geo-fieldset">
         <legend data-i18n="geo.legend">Geo-данные (geoip.dat / geosite.dat)</legend>

@@ -15,6 +15,7 @@ import (
 
 	"xraygoui/internal/config"
 	"xraygoui/internal/runner"
+	"xraygoui/internal/tester"
 	"xraygoui/internal/xrayapi"
 )
 
@@ -53,6 +54,9 @@ type statsView struct {
 	// (conncheck.json); it is attached on read and not part of the
 	// persisted stats.json snapshot.
 	Check *connCheck `json:"check,omitempty"`
+	// Speed is the persisted result of the last download speed test
+	// (speedtest.json); it is attached on read like Check.
+	Speed *tester.SpeedResult `json:"speed,omitempty"`
 }
 
 // namedStat is one raw counter from the Xray stats API.
@@ -84,6 +88,7 @@ func (s *Server) handleProfileStats(w http.ResponseWriter, r *http.Request) {
 		if cached, ok := s.cachedStats(name); ok {
 			cached.Running = true
 			s.attachConnCheck(cached, name)
+			s.attachSpeedtest(cached, name)
 			writeJSON(w, http.StatusOK, cached)
 			return
 		}
@@ -93,6 +98,7 @@ func (s *Server) handleProfileStats(w http.ResponseWriter, r *http.Request) {
 			s.cacheStats(name, view)
 			s.maybeSaveStatsSnapshot(name, view) // best effort, throttled
 			s.attachConnCheck(view, name)
+			s.attachSpeedtest(view, name)
 			writeJSON(w, http.StatusOK, view)
 			return
 		}
@@ -103,11 +109,13 @@ func (s *Server) handleProfileStats(w http.ResponseWriter, r *http.Request) {
 		snap.Running = false
 		snap.Stale = true
 		s.attachConnCheck(snap, name)
+		s.attachSpeedtest(snap, name)
 		writeJSON(w, http.StatusOK, snap)
 		return
 	}
 	empty := &statsView{Profile: name, Inbound: []statsRow{}, Outbound: []statsRow{}, Users: []statsRow{}}
 	s.attachConnCheck(empty, name)
+	s.attachSpeedtest(empty, name)
 	writeJSON(w, http.StatusOK, empty)
 }
 
@@ -116,6 +124,14 @@ func (s *Server) handleProfileStats(w http.ResponseWriter, r *http.Request) {
 func (s *Server) attachConnCheck(v *statsView, name string) {
 	if cc, err := loadConnCheck(s.store, name); err == nil {
 		v.Check = cc
+	}
+}
+
+// attachSpeedtest adds the persisted result of the last download speed test to
+// a stats view (kept in a separate speedtest.json file, see speedtest.go).
+func (s *Server) attachSpeedtest(v *statsView, name string) {
+	if res, err := loadSpeedtest(s.store, name); err == nil {
+		v.Speed = res
 	}
 }
 

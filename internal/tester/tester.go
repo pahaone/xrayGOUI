@@ -249,12 +249,17 @@ func checkViaProxy(ctx context.Context, px ProxyInfo) StepResult {
 		step.Detail = err.Error()
 		return step
 	}
+	return doTestRequest(ctx, step, proxyTransport(px))
+}
+
+// proxyTransport builds an HTTP transport that routes requests through the
+// Xray mixed port (HTTP CONNECT), with optional proxy authentication.
+func proxyTransport(px ProxyInfo) *http.Transport {
 	proxyURL := &url.URL{Scheme: "http", Host: net.JoinHostPort(px.Listen, strconv.Itoa(px.Port))}
 	if px.User != "" {
 		proxyURL.User = url.UserPassword(px.User, px.Pass)
 	}
-	tr := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
-	return doTestRequest(ctx, step, tr)
+	return &http.Transport{Proxy: http.ProxyURL(proxyURL)}
 }
 
 // waitProxyReady waits until a TCP connection to the proxy can be

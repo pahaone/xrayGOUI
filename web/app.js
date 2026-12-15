@@ -640,6 +640,7 @@ async function refreshProfileStats() {
     box.innerHTML =
       (res.check ? renderLastCheck(res.check) : '') +
       (tables || (hasData ? '' : `<div class="muted">${escapeHtml(I18N.t('stats.noCounters'))}</div>`));
+    refreshSpeedtest();
   } catch (e) {
     status.textContent = '';
     box.innerHTML = `<div class="bad">${escapeHtml(I18N.t('stats.error', { msg: e.message }))}</div>`;
@@ -1043,6 +1044,106 @@ function renderLastCheck(check) {
     `</div>`;
 }
 
+// ---------- speed test (download via the running Xray proxy) ----------
+
+let speedtestTimer = null; // fast poll while a test is running
+let speedtestInFlight = false; // a state request is in flight
+
+function stopSpeedtestPoll() {
+  if (speedtestTimer) { clearInterval(speedtestTimer); speedtestTimer = null; }
+}
+
+async function startSpeedtest() {
+  if (!state.current) return;
+  try {
+    await postJSON('/profiles/' + encodeURIComponent(state.current.name) + '/speedtest', {});
+    refreshSpeedtest();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function cancelSpeedtest() {
+  if (!state.current) return;
+  try {
+    await api('/profiles/' + encodeURIComponent(state.current.name) + '/speedtest', { method: 'DELETE' });
+    toast(I18N.t('speed.canceled'));
+  } catch (e) { toast(e.message, true); }
+  refreshSpeedtest();
+}
+
+// refreshSpeedtest loads the speed test state of the selected profile and
+// keeps a fast poll running while the test is in progress.
+async function refreshSpeedtest() {
+  if (!state.current || state.editMode !== 'stats') { stopSpeedtestPoll(); return; }
+  if (speedtestInFlight) return;
+  const name = state.current.name;
+  speedtestInFlight = true;
+  let res = null;
+  try { res = await api('/profiles/' + encodeURIComponent(name) + '/speedtest'); }
+  catch { /* keep the previous block on a transient error */ }
+  speedtestInFlight = false;
+  if (!res || !state.current || state.current.name !== name || state.editMode !== 'stats') return;
+  renderSpeedtest(res);
+  if (res.running && !speedtestTimer) {
+    speedtestTimer = setInterval(refreshSpeedtest, 500);
+  } else if (!res.running) {
+    stopSpeedtestPoll();
+  }
+}
+
+// fmtMbps renders a megabit-per-second rate.
+function fmtMbps(v) { return (Number(v) || 0).toFixed(2) + ' ' + I18N.t('speed.mbps'); }
+
+// renderSpeedtest renders the live progress or the last result of the speed
+// test into the dedicated box of the stats tab.
+function renderSpeedtest(res) {
+  const box = $('#speedtest-box');
+  $('#btn-speedtest').disabled = res.running || res.busy;
+  if (res.running) {
+    const p = res.progress || {};
+    // The target volume is known only when the server announced Content-Length.
+    const known = (p.targetBytes || 0) > 0;
+    const pct = known ? Math.min(100, Math.round((p.bytes || 0) * 100 / p.targetBytes)) : 0;
+    const phase = I18N.t('speed.phase.' + (p.phase || 'latency'));
+    const live = p.phase === 'download' ? ' — ' + fmtMbps(p.mbps) : '';
+    const bar = known ? `<div class="speed-bar"><div class="speed-bar-fill" style="width:${pct}%"></div></div>` : '';
+    const vol = known
+      ? `${fmtBytes(p.bytes || 0)} / ${fmtBytes(p.targetBytes)}`
+      : fmtBytes(p.bytes || 0);
+    box.innerHTML = `<div class="stats-check">` +
+      `<div class="stats-check-title">${escapeHtml(I18N.t('speed.title'))}</div>` +
+      `<div>${escapeHtml(phase + live)}</div>` +
+      bar +
+      `<div class="muted">${escapeHtml(vol)}</div>` +
+      `<div><button type="button" id="btn-speedtest-cancel" class="btn small">${escapeHtml(I18N.t('speed.cancel'))}</button></div>` +
+      `</div>`;
+    $('#btn-speedtest-cancel').onclick = cancelSpeedtest;
+    return;
+  }
+  if (res.busy) {
+    box.innerHTML = `<div class="muted">${escapeHtml(I18N.t('speed.busyOther'))}</div>`;
+    return;
+  }
+  const r = res.result;
+  if (!r) { box.innerHTML = ''; return; }
+  const when = new Date(r.testedAt).toLocaleString();
+  let body;
+  if (r.ok) {
+    body = `<div class="speed-result">` +
+      `<span>📶 ${escapeHtml(I18N.t('speed.ping'))}: <b>${Number(r.latencyMs) || 0} ${escapeHtml(I18N.t('test.ms'))}</b></span>` +
+      `<span>↓ <b>${escapeHtml(fmtMbps(r.mbps))}</b></span>` +
+      `<span class="muted">${escapeHtml(fmtBytes(r.bytes))} · ${((Number(r.durationMs) || 0) / 1000).toFixed(1)} ${escapeHtml(I18N.t('time.sec'))}</span>` +
+      `</div>`;
+    if (r.timedOut) body += `<div class="muted">${escapeHtml(I18N.t('speed.timedOut'))}</div>`;
+  } else if (r.errorKey === 'speed.canceled') {
+    body = `<div class="muted">${escapeHtml(I18N.t('speed.canceled'))}</div>`;
+  } else {
+    body = `<div class="bad">${escapeHtml(I18N.t('speed.error', { msg: r.error || I18N.t('err.unknown') }))}</div>`;
+  }
+  box.innerHTML = `<div class="stats-check">` +
+    `<div class="stats-check-title">${escapeHtml(I18N.t('speed.title'))} — ${escapeHtml(when)}</div>` +
+    body + `</div>`;
+}
+
 // ---------- start/stop ----------
 
 async function startSelected() {
@@ -1090,6 +1191,7 @@ function openSettings() {
     $('#set-mixed-udp').checked = st.mixedUdp;
     $('#set-log-level').value = st.logLevel ?? 'warning';
     $('#set-dns').value = (st.dns ?? []).join(', ');
+    $('#set-speedtest-url').value = st.speedtestUrl ?? '';
     if (geo) renderGeoSettings(geo);
     updateAuthVisibility();
     $('#settings-dialog').showModal();
@@ -1267,6 +1369,7 @@ async function saveSettings() {
     mixedUdp: $('#set-mixed-udp').checked,
     logLevel: $('#set-log-level').value,
     dns,
+    speedtestUrl: $('#set-speedtest-url').value.trim(),
   };
   const geoBody = {
     geoipUrl: $('#geo-geoip-url').value.trim(),
@@ -1421,6 +1524,7 @@ function init() {
   $('#json-editor').addEventListener('input', () => { state.jsonDirty = true; refreshJsonHighlight(); });
   $('#json-editor').addEventListener('scroll', syncJsonHighlight);
   $('#btn-stats-refresh').onclick = refreshProfileStats;
+  $('#btn-speedtest').onclick = startSpeedtest;
 
   $('#btn-add').onclick = () => { $('#new-profile-name').value = ''; $('#name-dialog').showModal(); };
   $('#btn-name-cancel').onclick = () => $('#name-dialog').close();

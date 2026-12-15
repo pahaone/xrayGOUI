@@ -233,6 +233,11 @@ body.resizing-side #editor { pointer-events: none; }
 .stats-body { display: flex; flex-direction: column; gap: 14px; }
 .stats-check { display: flex; flex-direction: column; gap: 6px; }
 .stats-check-title { font-weight: 600; }
+/* Download speed test (stats tab) */
+#speedtest-box:not(:empty) { margin-bottom: 10px; }
+.speed-bar { height: 8px; background: var(--panel2); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.speed-bar-fill { height: 100%; background: var(--accent); transition: width .3s; }
+.speed-result { display: flex; gap: 16px; flex-wrap: wrap; align-items: baseline; }
 .stats-table {
   width: 100%;
   border-collapse: collapse;

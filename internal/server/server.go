@@ -39,6 +39,11 @@ type Server struct {
 	statsSaveMu  sync.Mutex
 	statsSaveAt  map[string]time.Time
 	statsSaveSum map[string]int64
+
+	// speedMu guards speedJob: the single active download speed test
+	// (see speedtest.go).
+	speedMu  sync.Mutex
+	speedJob *speedtestJob
 }
 
 // New creates the server and starts the subscription background updater.
@@ -78,6 +83,9 @@ func (s *Server) Router() http.Handler {
 	mux.HandleFunc("PUT /api/profiles/{name}", s.handleUpdateProfile)
 	mux.HandleFunc("DELETE /api/profiles/{name}", s.handleDeleteProfile)
 	mux.HandleFunc("GET /api/profiles/{name}/stats", s.handleProfileStats)
+	mux.HandleFunc("POST /api/profiles/{name}/speedtest", s.handleStartSpeedtest)
+	mux.HandleFunc("GET /api/profiles/{name}/speedtest", s.handleGetSpeedtest)
+	mux.HandleFunc("DELETE /api/profiles/{name}/speedtest", s.handleCancelSpeedtest)
 	mux.HandleFunc("GET /api/profiles/{name}/fullconfig", s.handleGetFullConfig)
 	mux.HandleFunc("POST /api/profiles/convert", s.handleConvertProfile)
 	mux.HandleFunc("POST /api/start/{name}", s.handleStart)

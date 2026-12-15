@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -28,22 +29,44 @@ type Settings struct {
 	MixedUDP    bool     `json:"mixedUdp"`
 	LogLevel    string   `json:"logLevel"` // debug | info | warning | error | none
 	DNS         []string `json:"dns,omitempty"`
+	// SpeedtestURL is the download endpoint of the speed test; the payload
+	// volume is part of the URL itself (e.g. the bytes= query parameter).
+	SpeedtestURL string `json:"speedtestUrl,omitempty"`
 	// Routing holds the routing rules shared by all profiles (the "Routing"
 	// dialog). nil means the default preset rules are used.
 	Routing *RoutingSpec `json:"routing,omitempty"`
 }
 
+// DefaultSpeedtestURL is the default download endpoint of the speed test
+// (25 decimal MB, as speed test services use).
+const DefaultSpeedtestURL = "https://speed.cloudflare.com/__down?bytes=25000000"
+
 // DefaultSettings returns the default settings.
 func DefaultSettings() *Settings {
 	return &Settings{
-		WebPort:     8899,
-		MixedPort:   10808,
-		MixedListen: "127.0.0.1",
-		MixedAuth:   "noauth",
-		MixedUDP:    true,
-		LogLevel:    "warning",
-		DNS:         []string{"8.8.8.8", "1.1.1.1"},
+		WebPort:      8899,
+		MixedPort:    10808,
+		MixedListen:  "127.0.0.1",
+		MixedAuth:    "noauth",
+		MixedUDP:     true,
+		LogLevel:     "warning",
+		DNS:          []string{"8.8.8.8", "1.1.1.1"},
+		SpeedtestURL: DefaultSpeedtestURL,
 	}
+}
+
+// NormalizeSpeedtestURL validates the speed test download URL; an empty value
+// means the default endpoint. Only absolute http/https URLs are accepted.
+func NormalizeSpeedtestURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return DefaultSpeedtestURL, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", fmt.Errorf("некорректный URL теста скорости %q (ожидается http:// или https://)", raw)
+	}
+	return raw, nil
 }
 
 // logLevels lists the valid Xray log levels.
@@ -184,6 +207,11 @@ func (s *Store) readSettings() (*Settings, error) {
 	st.LogLevel = NormalizeLogLevel(st.LogLevel)
 	if len(st.DNS) == 0 {
 		st.DNS = def.DNS
+	}
+	if u, err := NormalizeSpeedtestURL(st.SpeedtestURL); err == nil {
+		st.SpeedtestURL = u
+	} else {
+		st.SpeedtestURL = def.SpeedtestURL
 	}
 	return &st, nil
 }

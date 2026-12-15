@@ -50,14 +50,15 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, _ *http.Request) {
 
 // settingsPayload is the body of a settings update request.
 type settingsPayload struct {
-	MixedPort   int      `json:"mixedPort"`
-	MixedListen string   `json:"mixedListen"`
-	MixedAuth   string   `json:"mixedAuth"`
-	MixedUser   string   `json:"mixedUser"`
-	MixedPass   string   `json:"mixedPass"`
-	MixedUDP    bool     `json:"mixedUdp"`
-	LogLevel    string   `json:"logLevel"`
-	DNS         []string `json:"dns"`
+	MixedPort    int      `json:"mixedPort"`
+	MixedListen  string   `json:"mixedListen"`
+	MixedAuth    string   `json:"mixedAuth"`
+	MixedUser    string   `json:"mixedUser"`
+	MixedPass    string   `json:"mixedPass"`
+	MixedUDP     bool     `json:"mixedUdp"`
+	LogLevel     string   `json:"logLevel"`
+	DNS          []string `json:"dns"`
+	SpeedtestURL string   `json:"speedtestUrl"`
 }
 
 // handlePutSettings saves the settings; restarts Xray if it is running.
@@ -93,17 +94,23 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	if len(st.DNS) == 0 {
 		st.DNS = cur.DNS
 	}
+	speedURL, err := config.NormalizeSpeedtestURL(st.SpeedtestURL)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "err.speedtestUrl")
+		return
+	}
 	full := config.Settings{
-		WebPort:     cur.WebPort, // the web interface port is changed only via the -port flag
-		MixedPort:   st.MixedPort,
-		MixedListen: st.MixedListen,
-		MixedAuth:   st.MixedAuth,
-		MixedUser:   st.MixedUser,
-		MixedPass:   st.MixedPass,
-		MixedUDP:    st.MixedUDP,
-		LogLevel:    st.LogLevel,
-		DNS:         st.DNS,
-		Routing:     cur.Routing, // the routing rules are edited via /api/routing
+		WebPort:      cur.WebPort, // the web interface port is changed only via the -port flag
+		MixedPort:    st.MixedPort,
+		MixedListen:  st.MixedListen,
+		MixedAuth:    st.MixedAuth,
+		MixedUser:    st.MixedUser,
+		MixedPass:    st.MixedPass,
+		MixedUDP:     st.MixedUDP,
+		LogLevel:     st.LogLevel,
+		DNS:          st.DNS,
+		SpeedtestURL: speedURL,
+		Routing:      cur.Routing, // the routing rules are edited via /api/routing
 	}
 	if err := s.store.SaveSettings(&full); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
