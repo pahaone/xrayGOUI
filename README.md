@@ -4,6 +4,8 @@
 
 A portable web interface for configuring and running [Xray](https://xtls.github.io/en/) as a client-side proxy.
 
+**Download** the ready-to-run portable bundle (executable + web UI + Xray, nothing to install) from the [Releases page](https://github.com/pahaone/xrayGOUI/releases/latest) — no Go toolchain required.
+
 - **Backend**: Go (standard library only, plus `golang.org/x/sys` for the Windows registry and `golang.org/x/net` for the HTTP/2 client of the Xray stats API).
 - **Frontend**: plain HTML/CSS/JS in the `web\` folder — served as-is, editable on the fly without rebuilding.
 - **Portable**: all data is stored in the `data\` folder next to the executable. Nothing is written to `%APPDATA%`.
@@ -111,6 +113,8 @@ dist\xraygoui\
 
 The folder is fully self-contained: copy it (or extract the zip) to any Windows
 machine and run `xraygoui.exe` — no Go toolchain or source code required.
+A pre-built `xraygoui-dist.zip` is attached to every [release](https://github.com/pahaone/xrayGOUI/releases) —
+downloading it is the recommended way to get started.
 
 Flags:
 
