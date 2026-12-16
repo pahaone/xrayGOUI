@@ -51,7 +51,7 @@
 
     <section id="editor">
       <div id="editor-empty" class="empty" data-i18n="editor.empty">Выберите профиль слева или создайте новый</div>
-      <form id="profile-form" class="hidden" onsubmit="return false">
+      <form id="profile-form" class="hidden">
         <div class="form-head">
           <h2 id="form-title">Профиль</h2>
           <div class="form-actions">
@@ -110,7 +110,7 @@
   </section>
 
   <dialog id="settings-dialog">
-    <form id="settings-form" onsubmit="return false">
+    <form id="settings-form">
       <h2 data-i18n="settings.title">Настройки</h2>
       <div class="grid2">
         <label><span data-i18n="settings.mixedPort">Mixed-порт (HTTP + SOCKS)</span>
@@ -178,7 +178,7 @@
   </dialog>
 
   <dialog id="xrayupd-dialog">
-    <form onsubmit="return false">
+    <form>
       <h2 data-i18n="xrayupd.dialogTitle">Обновление ядра Xray</h2>
       <p class="hint" data-i18n="xrayupd.hint">Свежие релизы проверяются на GitHub; бинарный файл обновляется в папке Xray\.</p>
       <div id="xrayupd-status" class="geo-status"></div>
@@ -191,7 +191,7 @@
   </dialog>
 
   <dialog id="routing-dialog">
-    <form id="routing-form" onsubmit="return false">
+    <form id="routing-form">
       <h2 data-i18n="routing.dialogTitle">Маршрутизация</h2>
       <p class="hint" data-i18n="routing.hint">Правила общие для всех профилей. Правила проверяются сверху вниз; первое подошедшее правило определяет маршрут. Условия внутри правила объединяются логически «И» (пустые поля не участвуют). Без совпадений трафик идёт через выход профиля по умолчанию.</p>
       <fieldset>
@@ -216,7 +216,7 @@
   </dialog>
 
   <dialog id="name-dialog">
-    <form id="name-form" onsubmit="return false">
+    <form id="name-form">
       <h2 data-i18n="nameDialog.title">Новый профиль</h2>
       <label><span data-i18n="nameDialog.nameLabel">Имя профиля (латиница, цифры, . _ -)</span>
         <input type="text" id="new-profile-name" maxlength="64" placeholder="my-vpn">
@@ -229,7 +229,7 @@
   </dialog>
 
   <dialog id="import-dialog">
-    <form id="import-form" onsubmit="return false">
+    <form id="import-form">
       <h2 data-i18n="importDialog.title">Вставка конфигурации</h2>
       <label><span data-i18n="importDialog.linkLabel">Ссылка конфигурации (vless://, vmess://, trojan://, ss://)</span>
         <textarea id="import-link" class="import-link" rows="5" spellcheck="false" placeholder="vless://..." data-i18n-placeholder="importDialog.linkPlaceholder"></textarea>
@@ -245,7 +245,7 @@
   </dialog>
 
   <dialog id="subs-dialog">
-    <form id="subs-form" onsubmit="return false">
+    <form id="subs-form">
       <h2 data-i18n="subs.title">Подписки</h2>
       <ul id="subs-list" class="subs-list"></ul>
       <div class="subs-add">

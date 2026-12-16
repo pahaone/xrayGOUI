@@ -1105,7 +1105,7 @@ function renderSpeedtest(res) {
     const pct = known ? Math.min(100, Math.round((p.bytes || 0) * 100 / p.targetBytes)) : 0;
     const phase = I18N.t('speed.phase.' + (p.phase || 'latency'));
     const live = p.phase === 'download' ? ' — ' + fmtMbps(p.mbps) : '';
-    const bar = known ? `<div class="speed-bar"><div class="speed-bar-fill" style="width:${pct}%"></div></div>` : '';
+    const bar = known ? `<div class="speed-bar"><div class="speed-bar-fill"></div></div>` : '';
     const vol = known
       ? `${fmtBytes(p.bytes || 0)} / ${fmtBytes(p.targetBytes)}`
       : fmtBytes(p.bytes || 0);
@@ -1116,6 +1116,12 @@ function renderSpeedtest(res) {
       `<div class="muted">${escapeHtml(vol)}</div>` +
       `<div><button type="button" id="btn-speedtest-cancel" class="btn small">${escapeHtml(I18N.t('speed.cancel'))}</button></div>` +
       `</div>`;
+    // Width is applied via the CSSOM, not an inline style attribute, which a
+    // strict CSP ("default-src 'self'") would block as an inline style.
+    if (known) {
+      const fill = box.querySelector('.speed-bar-fill');
+      if (fill) fill.style.width = pct + '%';
+    }
     $('#btn-speedtest-cancel').onclick = cancelSpeedtest;
     return;
   }
@@ -1508,6 +1514,12 @@ function onLangChange(lang) {
 // ---------- initialization ----------
 
 function init() {
+  // Native form submission (e.g. pressing Enter) is disabled here instead of
+  // with inline onsubmit="return false" handlers, which a strict CSP
+  // ("default-src 'self'") blocks as inline event handlers.
+  document.querySelectorAll('form').forEach((f) => {
+    f.addEventListener('submit', (e) => e.preventDefault());
+  });
   $('#btn-start').onclick = startSelected;
   $('#btn-stop').onclick = stopXray;
   $('#btn-restart').onclick = restartXray;
