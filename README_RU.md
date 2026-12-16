@@ -1,4 +1,4 @@
-# xrayGOUI
+# xrayGOUI — портативный Web UI-клиент для Xray-core
 
 [![Release](https://img.shields.io/github/v/release/pahaone/xrayGOUI)](https://github.com/pahaone/xrayGOUI/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/pahaone/xrayGOUI/total)](https://github.com/pahaone/xrayGOUI/releases)
