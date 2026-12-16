@@ -1,0 +1,1 @@
+{"name":"FI-Helsinki","spec":{"protocol":"shadowsocks","address":"135.181.20.77","port":443,"method":"2022-blake3-aes-128-gcm","password":"BmV0dGVyVGhhbjIwMjI=","network":"tcp","security":"none"}}

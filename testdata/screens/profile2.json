@@ -1,0 +1,1 @@
+{"name":"DE-Frankfurt","spec":{"protocol":"trojan","address":"de.frankfurt.example.net","port":443,"password":"Tr0jan-P4ss-2026","network":"ws","wsPath":"/trojan","wsHost":"de.frankfurt.example.net","security":"tls","serverName":"de.frankfurt.example.net","fingerprint":"chrome"}}

@@ -1,42 +1,81 @@
 # xrayGOUI
 
+[![Release](https://img.shields.io/github/v/release/pahaone/xrayGOUI)](https://github.com/pahaone/xrayGOUI/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/pahaone/xrayGOUI/total)](https://github.com/pahaone/xrayGOUI/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue)](#quick-start)
+[![Go](https://img.shields.io/github/go-mod/go-version/pahaone/xrayGOUI)](https://go.dev)
+[![License](https://img.shields.io/github/license/pahaone/xrayGOUI)](LICENSE)
+
 *Read this in other languages: [Русский](README_RU.md)*
 
-A portable web interface for configuring and running [Xray](https://xtls.github.io/en/) as a client-side proxy.
+A **portable** client for the [Xray](https://xtls.github.io/en/) core with a web interface — run **VLESS / REALITY / Hysteria2 / Trojan / Shadowsocks / VMess** on Windows without installing anything. Download the zip, unpack, launch `xraygoui.exe`. No Go, no config files to hand-edit.
 
-**Download** the ready-to-run portable bundle (executable + web UI + Xray, nothing to install) from the [Releases page](https://github.com/pahaone/xrayGOUI/releases/latest) — no Go toolchain required.
+## Quick start
+
+1. **Download** the latest archive [`xraygoui-*-windows-x64.zip`](https://github.com/pahaone/xrayGOUI/releases/latest) from the [Releases page](https://github.com/pahaone/xrayGOUI/releases).
+2. **Unpack** it to any folder — the bundle already contains the Xray core, geo data and the web UI (fully self-contained, nothing is written to `%APPDATA%`).
+3. **Run** `xraygoui.exe` — the interface opens at <http://127.0.0.1:8899>. Paste a `vless://…` link (📋 button) or create a profile, press **▶ Start**, and toggle the **System proxy** switch.
+
+> Prefer the command line? The download URL of the latest build is available via the GitHub API:
+> ```powershell
+> (Invoke-RestMethod https://api.github.com/repos/pahaone/xrayGOUI/releases/latest).assets.browser_download_url
+> ```
+
+## Supported protocols
+
+**Outbounds:** VLESS (incl. `xtls-rprx-vision` flow, **REALITY**, TLS), VMess, Trojan, Shadowsocks, Hysteria2 (Xray-core 26.x) — plus a "direct" (freedom) mode.
+**Transports:** TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).
+**Inbound:** a single mixed port that serves both HTTP and SOCKS5 (default `127.0.0.1:10808`).
+
+## Screenshots
+
+| Main screen — profiles & VLESS/REALITY editor | Routing — per-domain / geo rules |
+|---|---|
+| ![Main screen](docs/screens/main-en.png) | ![Routing dialog](docs/screens/routing-en.png) |
+
+## Features
+
+- **Zero install** — a single portable folder; move it to any Windows PC and it keeps working. All data lives in `data\` next to the executable.
+- **Import from a link** — paste a `vless://`, `vmess://`, `trojan://` or `ss://` share link and the profile is created for you.
+- **Subscriptions** — add a subscription URL (🔗) and profiles are imported and refreshed on a schedule.
+- **Routing rules** — the 🔀 dialog splits traffic per domain, `geosite.dat` / `geoip.dat` tag, IP/CIDR, port, protocol and network: block, send direct, or route through the proxy. Two presets (private IPs, BitTorrent) ship enabled.
+- **Live traffic stats & speed test** — per-profile uplink/downlink counters read straight from Xray's gRPC API, plus a built-in ⚡ download speed test through the running proxy.
+- **Auto geo data** — `geoip.dat` / `geosite.dat` are downloaded and refreshed automatically.
+- **Xray core updater** — the app checks GitHub daily and installs/updates `xray.exe` in one click (SHA256-verified).
+- **System tray** — sits in the notification area; right-click → *Open interface* / *Quit*.
+- **Local & secure** — binds to loopback only, with CSRF and DNS-rebinding protection and a strict CSP.
+- **Bilingual UI** — Russian / English switch in the header.
+
+<details>
+<summary>Under the hood</summary>
 
 - **Backend**: Go (standard library only, plus `golang.org/x/sys` for the Windows registry and `golang.org/x/net` for the HTTP/2 client of the Xray stats API).
 - **Frontend**: plain HTML/CSS/JS in the `web\` folder — served as-is, editable on the fly without rebuilding.
-- **Portable**: all data is stored in the `data\` folder next to the executable. Nothing is written to `%APPDATA%`.
-- **Mixed port**: Xray runs with a socks-inbound that accepts both HTTP and SOCKS proxies on a single port (default `127.0.0.1:10808`).
-- **Routing**: the 🔀 button in the header opens the routing dialog — the traffic-splitting rules are global and shared by all profiles: block, send direct, or route through the proxy server, filtered by domains, exact domains, `geosite.dat` / `geoip.dat` tags, IP/CIDR, ports, protocols and network. Domain resolution strategy — `AsIs` / `IPIfNonMatch` / `IPOnDemand`. Two built-in preset rules are added by default (marked with a "preset" badge): private IP addresses and BitTorrent traffic — direct; edit, disable or delete them like ordinary rules. Saving the rules regenerates the configs of all profiles and restarts Xray if it is running.
-- **Geo data**: `geoip.dat` / `geosite.dat` are stored in the dedicated `geodata\` folder and are downloaded/refreshed automatically (preset links from the v2rayA/dist-v2ray-rules-dat repository, update interval 48 hours by default; the URLs, the interval and auto-update can be configured in the settings dialog ⚙). Pre-existing files in the `Xray\` folder are migrated on the first start; Xray reads the files from `geodata\` via the `xray.location.asset` environment variable.
-- **Xray core updates**: the app checks GitHub for fresh Xray-core releases in the background once a day (the same source as the official `install-release.sh` script) and can install or update `Xray\xray.exe` in a dedicated window — open it by clicking the Xray version badge in the header (the badge turns into a «Xray is not installed» warning when the core is missing, and a new release is highlighted with a yellow ⚠ mark) — including the first install when no core is present. The downloaded archive is verified against the SHA256 digest published by GitHub; a running Xray is stopped and restarted automatically. API: `GET /api/xrayupdate`, `POST /api/xrayupdate/check`, `POST /api/xrayupdate/install`.
-- **Traffic stats**: the per-profile statistics tab shows live uplink/downlink counters, queried directly from Xray's gRPC stats API by the minimal hand-rolled gRPC client in `internal\xrayapi` (HTTP/2 cleartext, no grpc-go dependency; the `xray api statsquery` subprocess is kept only as a fallback). The last snapshot is persisted in the profile folder (`stats.json`) so the counters stay visible after Xray stops.
-- **Speed test**: the «⚡ Speed test» button in the statistics tab downloads a test file through the running profile's proxy and measures the latency and the download speed (single connection, no upload test). The download URL is configured in the settings dialog ⚙ («Speed test URL»); the payload volume is part of the URL itself (default: `https://speed.cloudflare.com/__down?bytes=25000000`, i.e. 25 MB). The test shows live progress (with a percentage when the server announces `Content-Length`), can be canceled, is bounded by a 60 s download timeout and its result is persisted in the profile folder (`speedtest.json`). The profile must be running; the test traffic counts towards the profile counters.
-- **Versioning**: semantic `MAJOR.MINOR.PATCH` versions; the app version and the Xray core version (detected via `xray version`) are shown as badges in the UI header and available via `xraygoui.exe -version` and `GET /api/status` (`version` and `xrayVersion` fields). See [VERSIONING.md](VERSIONING.md).
-- **System tray**: while running, the app shows an icon in the notification area next to the clock. The context menu provides «Открыть интерфейс» (open the web UI in the browser) and «Завершить» (stop Xray and close the app). On Windows build with `-H=windowsgui` to run without a console window (see below).
-- **Local API security**: the web server binds to the loopback interface only, and every request passes a security middleware: the `Host` header must be loopback (DNS-rebinding protection), browser mutations (POST/PUT/PATCH/DELETE) are checked against `Origin`/`Sec-Fetch-Site` (CSRF protection), and static files are served with `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`. Requests without an `Origin` from non-browser clients (curl, stop scripts) remain allowed.
+- **Versioning**: semantic `MAJOR.MINOR.PATCH`; the app version and the Xray core version are shown as badges in the UI header and available via `xraygoui.exe -version` and `GET /api/status`. See [VERSIONING.md](VERSIONING.md).
+
+</details>
 
 ## Xray core: install or update from the app
 
-This program does **not** include the Xray core, but it can download it for
-you. Click the Xray version badge in the header (it shows a «Xray is not
-installed» warning when the core is missing) and press «Install» — the latest
-release is fetched from the official repository
-<https://github.com/XTLS/Xray-core>, its SHA256 digest (published by GitHub)
-is verified and the binary is placed into the `Xray\` folder. When a fresh
-release appears, the same button turns into «Update»; the check runs in the
-background once a day and can be forced manually.
+The portable bundle already ships a working Xray core. When a fresh release appears, the app checks GitHub once a day and offers to update: click the Xray version badge in the header and press **Update** — the archive is fetched from the official [XTLS/Xray-core](https://github.com/XTLS/Xray-core) releases, verified against the SHA256 digest published by GitHub, and placed into the `Xray\` folder. A running Xray is restarted automatically.
 
-Alternatively, download the core manually: take the archive for your platform
-(for Windows — `Xray-windows-64.zip`) from the
-[releases page](https://github.com/XTLS/Xray-core/releases) and place its
-contents into the `Xray\` folder next to `xraygoui.exe`, so that at least
-`xray.exe` is present.
+If you build from source instead, the core is **not** included — take `Xray-windows-64.zip` from the [releases page](https://github.com/XTLS/Xray-core/releases) and unpack it into the `Xray\` folder next to `xraygoui.exe` (or just click **Install** on the version badge).
 
-## Structure
+## Command line
+
+```
+xraygoui.exe                 — start and open the browser
+xraygoui.exe -no-browser     — start without opening the browser
+xraygoui.exe -port 9000      — change the web interface port
+xraygoui.exe -root <folder>  — application root (defaults to the .exe folder)
+xraygoui.exe -data-dir <folder> — data folder (defaults to <root>\data)
+```
+
+Web interface: <http://127.0.0.1:8899>
+
+To stop, right-click the tray icon and pick **Quit** — the app stops Xray (if running) and closes itself.
+
+## Project structure
 
 ```
 xrayGOUI\
@@ -62,59 +101,25 @@ xrayGOUI\
     └── server\         — HTTP server and REST API
 ```
 
-## Running
-
-```
-xraygoui.exe                 — start and open the browser
-xraygoui.exe -no-browser     — start without opening the browser
-xraygoui.exe -port 9000      — change the web interface port
-xraygoui.exe -root <folder>  — application root (defaults to the .exe folder)
-xraygoui.exe -data-dir <folder> — data folder (defaults to <root>\data)
-```
-
-Web interface: http://127.0.0.1:8899
-
-## Stopping
-
-Right-click the tray icon and pick «Завершить» — the app stops Xray (if it is
-running) and closes itself.
-
 ## Building from source
 
 ```
 go build -ldflags "-H=windowsgui" -o xraygoui.exe ./cmd/xraygoui
 ```
 
-The `-H=windowsgui` flag suppresses the console window on Windows (the app
-lives in the system tray); without it a console window is shown as well.
+The `-H=windowsgui` flag suppresses the console window on Windows (the app lives in the system tray); without it a console window is shown as well.
 
-Note: the `Xray\` folder is not part of the git repository, so download
-[Xray-core](https://github.com/XTLS/Xray-core) manually (see above) — this is
-needed both for running and for `distbuild`, which copies `Xray\` into the
-distribution.
+Note: the `Xray\` folder is not part of the git repository, so download [Xray-core](https://github.com/XTLS/Xray-core) manually (see above) — this is needed both for running and for `distbuild`, which copies `Xray\` into the distribution.
 
-## Portable distribution
+## Building the portable distribution
 
-To assemble a ready-to-run distribution (executable + web UI + Xray + stop scripts):
+To assemble a ready-to-run distribution (executable + web UI + Xray):
 
 ```
 go run ./cmd/distbuild
 ```
 
-The result is placed in `dist\xraygoui\` and packed into `dist\xraygoui-dist.zip`:
-
-```
-dist\xraygoui\
-├── xraygoui.exe
-├── web\                — web interface
-├── Xray\               — Xray binary, geoip.dat / geosite.dat, wintun.dll
-└── data\               — empty; profiles and settings appear on first use
-```
-
-The folder is fully self-contained: copy it (or extract the zip) to any Windows
-machine and run `xraygoui.exe` — no Go toolchain or source code required.
-A pre-built `xraygoui-dist.zip` is attached to every [release](https://github.com/pahaone/xrayGOUI/releases) —
-downloading it is the recommended way to get started.
+The result is placed in `dist\xraygoui\` and packed into `dist\xraygoui-dist.zip` (the archive attached to every [release](https://github.com/pahaone/xrayGOUI/releases)). The folder is fully self-contained: copy it (or extract the zip) to any Windows machine and run `xraygoui.exe` — no Go toolchain or source code required.
 
 Flags:
 
@@ -131,8 +136,10 @@ The `dist\` folder is excluded from git.
 |---|---|---|
 | GET | `/api/status` | Xray status, mixed port, system proxy |
 | GET/PUT | `/api/settings` | global settings |
+| GET/PUT | `/api/routing` | routing rules (shared by all profiles) |
 | GET/POST | `/api/profiles` | list / create profiles |
 | GET/PUT/DELETE | `/api/profiles/{name}` | read / update / delete |
+| POST | `/api/profiles/import` | create a profile from a share link |
 | POST | `/api/start/{name}` | start Xray with a profile |
 | POST | `/api/stop`, `/api/restart` | stop / restart |
 | POST | `/api/test/{name}` | test a profile's connection (DNS, TCP, TLS, proxy) |
@@ -140,7 +147,9 @@ The `dist\` folder is excluded from git.
 | POST/GET/DELETE | `/api/profiles/{name}/speedtest` | start / poll / cancel the download speed test |
 | GET | `/api/logs?target=error\|access&profile=...&tail=N` | log tail |
 | GET/POST | `/api/systemproxy` | system proxy state / toggle |
+| GET/POST/PUT/DELETE | `/api/subscriptions` | subscription management |
+| GET/POST | `/api/xrayupdate` | Xray core update check / install |
 
-## Supported outbound protocols
+## License
 
-VLESS (including the `xtls-rprx-vision` flow, REALITY, TLS), VMess, Trojan, Shadowsocks, Hysteria2 (Xray-core 26.x, protocol name `hysteria`, requires an Xray binary with Hysteria support), plus a "direct" mode (freedom). Transports: TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).
+[Apache-2.0](LICENSE). This project is not affiliated with the Xray-core authors.

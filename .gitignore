@@ -21,6 +21,11 @@ data/
 # Misc
 testConnect.txt
 
+# Screenshot tooling for the README (testdata/screens/shots.js):
+# demo instance data and local npm deps
+testdata/screens-data/
+node_modules/
+
 # Cline / Roo Code rules (local agent config)
 .clinerules
 .roo/
