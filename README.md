@@ -21,6 +21,23 @@ A **portable** client for the [Xray](https://xtls.github.io/en/) core with a web
 > (Invoke-RestMethod https://api.github.com/repos/pahaone/xrayGOUI/releases/latest).assets.browser_download_url
 > ```
 
+## Install or update with a single command
+
+Open **PowerShell** and paste this line:
+
+```powershell
+irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 | iex
+```
+
+The script asks where to install — press **Enter** to use the folder it was started from, or type another path. Then it downloads the latest release from GitHub, verifies the archive against its SHA256 digest, stops the `xraygoui.exe` / `xray.exe` running from that folder (if any) and replaces `xraygoui.exe`, `web\` and `Xray\`. Your `data\` (profiles, settings), `geodata\` and any other files are left untouched, so the same command installs a fresh copy or updates an existing installation. At the end the application is started.
+
+When running the script locally, two parameters are available:
+
+```
+.\install.ps1 -Path "D:\Apps\xrayGOUI"   — skip the folder question
+.\install.ps1 -NoLaunch                   — do not start the app after installing
+```
+
 ## Supported protocols
 
 **Outbounds:** VLESS (incl. `xtls-rprx-vision` flow, **REALITY**, TLS), VMess, Trojan, Shadowsocks, Hysteria2 (Xray-core 26.x) — plus a "direct" (freedom) mode.

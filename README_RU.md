@@ -21,6 +21,23 @@
 > (Invoke-RestMethod https://api.github.com/repos/pahaone/xrayGOUI/releases/latest).assets.browser_download_url
 > ```
 
+## Установка и обновление одной командой
+
+Откройте **PowerShell** и вставьте строку:
+
+```powershell
+irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 | iex
+```
+
+Скрипт спросит, в какую папку установить приложение, — нажмите **Enter**, чтобы использовать папку, из которой он запущен, или введите другой путь. Затем он скачает последний релиз с GitHub, проверит архив по SHA256, остановит запущенные `xraygoui.exe` / `xray.exe` из этой папки (если они есть) и заменит `xraygoui.exe`, `web\` и `Xray\`. Папки `data\` (профили, настройки) и `geodata\`, а также любые другие файлы не затрагиваются — поэтому одна и та же команда и устанавливает свежую копию, и обновляет существующую. В конце приложение запускается.
+
+При локальном запуске доступны параметры:
+
+```
+.\install.ps1 -Path "D:\Apps\xrayGOUI"   — не спрашивать папку установки
+.\install.ps1 -NoLaunch                   — не запускать приложение после установки
+```
+
 ## Поддерживаемые протоколы
 
 **Исходящие:** VLESS (включая flow `xtls-rprx-vision`, **REALITY**, TLS), VMess, Trojan, Shadowsocks, Hysteria2 (Xray-core 26.x) — а также режим «напрямую» (freedom).
