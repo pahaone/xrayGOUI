@@ -246,12 +246,10 @@ function Copy-Distribution {
 
 function Main {
     # --- 1. Installation folder ---------------------------------------------
-    $defaultDir = $null
-    if ($PSScriptRoot) {
-        $defaultDir = $PSScriptRoot
-    } else {
-        $defaultDir = (Get-Location).ProviderPath
-    }
+    # Default to the current PowerShell directory (where the user ran the
+    # command). Do NOT use $PSScriptRoot: when the script is downloaded to
+    # %TEMP% and executed from there, the script folder would be Temp.
+    $defaultDir = (Get-Location).ProviderPath
 
     $installDir = $Path
     if (-not $installDir) {
@@ -273,7 +271,7 @@ function Main {
 
     $installDir = [Environment]::ExpandEnvironmentVariables($installDir)
     if (-not [IO.Path]::IsPathRooted($installDir)) {
-        $baseDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).ProviderPath }
+        $baseDir = (Get-Location).ProviderPath
         $installDir = Join-Path $baseDir $installDir
     }
     $installDir = [IO.Path]::GetFullPath($installDir)

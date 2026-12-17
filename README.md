@@ -31,7 +31,7 @@ irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 -OutFile
 
 The script is saved to a file and executed from there — unlike `irm ... | iex`, this is not flagged by Windows Defender.
 
-The script asks where to install — press **Enter** to use the folder it was started from, or type another path. Then it downloads the latest release from GitHub, verifies the archive against its SHA256 digest, stops the `xraygoui.exe` / `xray.exe` running from that folder (if any) and replaces `xraygoui.exe`, `web\` and `Xray\`. Your `data\` (profiles, settings), `geodata\` and any other files are left untouched, so the same command installs a fresh copy or updates an existing installation. At the end the application is started.
+The script asks where to install — press **Enter** to use the current PowerShell folder (the folder you ran the command from), or type another path. Then it downloads the latest release from GitHub, verifies the archive against its SHA256 digest, stops the `xraygoui.exe` / `xray.exe` running from that folder (if any) and replaces `xraygoui.exe`, `web\` and `Xray\`. Your `data\` (profiles, settings), `geodata\` and any other files are left untouched, so the same command installs a fresh copy or updates an existing installation. At the end the application is started.
 
 When running the script locally, two parameters are available:
 
