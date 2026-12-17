@@ -26,8 +26,10 @@ A **portable** client for the [Xray](https://xtls.github.io/en/) core with a web
 Open **PowerShell** and paste this line:
 
 ```powershell
-irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 -OutFile $env:TEMP\xrayGOUI-install.ps1; & $env:TEMP\xrayGOUI-install.ps1
 ```
+
+The script is saved to a file and executed from there — unlike `irm ... | iex`, this is not flagged by Windows Defender.
 
 The script asks where to install — press **Enter** to use the folder it was started from, or type another path. Then it downloads the latest release from GitHub, verifies the archive against its SHA256 digest, stops the `xraygoui.exe` / `xray.exe` running from that folder (if any) and replaces `xraygoui.exe`, `web\` and `Xray\`. Your `data\` (profiles, settings), `geodata\` and any other files are left untouched, so the same command installs a fresh copy or updates an existing installation. At the end the application is started.
 

@@ -19,7 +19,7 @@
 
 .EXAMPLE
     # Install or update with a single command in PowerShell:
-    irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 | iex
+    irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 -OutFile $env:TEMP\xrayGOUI-install.ps1; & $env:TEMP\xrayGOUI-install.ps1
 
 .EXAMPLE
     # Local run with an explicit folder and without starting the application:
