@@ -19,7 +19,7 @@
 
 .EXAMPLE
     # Install or update with a single command in PowerShell:
-    irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 -OutFile $env:TEMP\xrayGOUI-install.ps1; & $env:TEMP\xrayGOUI-install.ps1
+    irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 | iex
 
 .EXAMPLE
     # Local run with an explicit folder and without starting the application:
@@ -247,8 +247,8 @@ function Copy-Distribution {
 function Main {
     # --- 1. Installation folder ---------------------------------------------
     # Default to the current PowerShell directory (where the user ran the
-    # command). Do NOT use $PSScriptRoot: when the script is downloaded to
-    # %TEMP% and executed from there, the script folder would be Temp.
+    # command). Do NOT use $PSScriptRoot: when the script is piped into iex,
+    # $PSScriptRoot is empty.
     $defaultDir = (Get-Location).ProviderPath
 
     $installDir = $Path
