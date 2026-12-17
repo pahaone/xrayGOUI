@@ -35,6 +35,20 @@ PS G:\programming\xrayGOUI> .\bump_version.ps1 -Minor
 - **Command line** — `xraygoui.exe -version` prints `xrayGOUI <version>` and exits.
 - **Startup log** — the line `xrayGOUI <version>: web interface is available at ...`.
 
+## Application update check
+
+The application checks GitHub for a fresh xrayGOUI release once a day and
+at startup (`internal/appupdate`); it only reads the release metadata and
+never downloads or installs anything by itself. When a newer version is
+published, the application version badge in the header gets a yellow «⚠»
+mark and the «xrayGOUI update» dialog (opened by clicking the badge) shows
+the available version. The update is installed only on an explicit user
+command from that dialog: the release archive is downloaded, its SHA256
+digest is verified, the distribution files are replaced (keeping `data\`
+and `geodata\`) and the application is restarted. The state is available
+via `GET /api/appupdate` and the `appUpdateAvailable` / `appLatestVersion`
+fields of `GET /api/status`.
+
 ## Building
 
 The version is included into the build automatically:

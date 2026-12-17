@@ -61,6 +61,7 @@ When running the script locally, two parameters are available:
 - **Live traffic stats & speed test** — per-profile uplink/downlink counters read straight from Xray's gRPC API, plus a built-in ⚡ download speed test through the running proxy.
 - **Auto geo data** — `geoip.dat` / `geosite.dat` are downloaded and refreshed automatically.
 - **Xray core updater** — the app checks GitHub daily and installs/updates `xray.exe` in one click (SHA256-verified).
+- **xrayGOUI updater** — the app checks GitHub daily for a fresh xrayGOUI release; the update is installed only on your command (download, SHA256 verification, restart keeping `data\` and `geodata\`).
 - **System tray** — sits in the notification area; right-click → *Open interface* / *Quit*.
 - **Local & secure** — binds to loopback only, with CSRF and DNS-rebinding protection and a strict CSP.
 - **Bilingual UI** — Russian / English switch in the header.
@@ -73,6 +74,10 @@ When running the script locally, two parameters are available:
 - **Versioning**: semantic `MAJOR.MINOR.PATCH`; the app version and the Xray core version are shown as badges in the UI header and available via `xraygoui.exe -version` and `GET /api/status`. See [VERSIONING.md](VERSIONING.md).
 
 </details>
+
+## Updating xrayGOUI from the app
+
+Once a day (and at startup) the app checks GitHub for a fresh xrayGOUI release; nothing is downloaded or installed automatically. When an update is available, the application version badge in the header gets a yellow «⚠» mark. Click the application version badge to open the «xrayGOUI update» dialog and press **Update** — only then the release archive is downloaded from [GitHub](https://github.com/pahaone/xrayGOUI/releases), verified against its SHA256 digest, unpacked and the application files (`xraygoui.exe`, `web\`, `Xray\`, etc.) are replaced. The `data\` and `geodata\` folders are not touched. The application closes, updates itself and starts again; the web page reloads automatically. Updating from the interface is supported on Windows (x64).
 
 ## Xray core: install or update from the app
 
@@ -115,6 +120,7 @@ xrayGOUI\
     ├── tester\         — connection test (DNS, TCP, TLS, proxy)
     ├── xrayapi\        — minimal gRPC client for the Xray stats API
     ├── xrayupdate\     — Xray core release check + install/update
+    ├── appupdate\      — xrayGOUI release check + update on demand
     ├── browser\        — opening URLs in the default browser
     ├── tray\           — system tray icon and context menu
     └── server\         — HTTP server and REST API
@@ -168,6 +174,7 @@ The `dist\` folder is excluded from git.
 | GET/POST | `/api/systemproxy` | system proxy state / toggle |
 | GET/POST/PUT/DELETE | `/api/subscriptions` | subscription management |
 | GET/POST | `/api/xrayupdate` | Xray core update check / install |
+| GET/POST | `/api/appupdate` | xrayGOUI update check / install |
 
 ## License
 

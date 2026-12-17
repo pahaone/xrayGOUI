@@ -12,8 +12,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"time"
 
+	"xraygoui/internal/appupdate"
 	"xraygoui/internal/browser"
 	"xraygoui/internal/config"
 	"xraygoui/internal/geodata"
@@ -113,7 +115,25 @@ func main() {
 	xrayUpd.SetVersionFn(rn.XrayVersion)
 	xrayUpd.Start()
 
-	srv := server.New(store, rn, xrayExe, webDir, geo, xrayUpd)
+	// xrayGOUI update checker: only checks GitHub for a fresh application
+	// release in the background (once a day and at startup). Downloading and
+	// installing happen only on an explicit user command from the web UI
+	// (see internal/appupdate).
+	appExe, err := os.Executable()
+	if err != nil {
+		appExe = filepath.Join(root, "xraygoui.exe")
+	}
+	appUpd := appupdate.New(appExe)
+	appUpd.Start()
+
+	srv := server.New(store, rn, xrayExe, webDir, geo, xrayUpd, appUpd)
+	// The self-update helper needs the process to exit; the tray loop owns
+	// the main goroutine, so it is asked to quit via this channel.
+	quitCh := make(chan struct{})
+	var closeOnce sync.Once
+	srv.SetAppQuit(func() {
+		closeOnce.Do(func() { close(quitCh) })
+	})
 
 	addr := fmt.Sprintf("127.0.0.1:%d", settings.WebPort)
 	url := fmt.Sprintf("http://%s/", addr)
@@ -179,6 +199,7 @@ func main() {
 	tray.Run(tray.Options{
 		Tooltip: fmt.Sprintf("xrayGOUI %s", version.Current()),
 		OpenURL: url,
+		Quit:    quitCh,
 		OnExit: func() {
 			// Remember the running profile so the next start resumes it
 			// automatically.

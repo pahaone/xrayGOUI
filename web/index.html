@@ -190,6 +190,19 @@
     </form>
   </dialog>
 
+  <dialog id="appupd-dialog">
+    <form>
+      <h2 data-i18n="appupd.dialogTitle">Обновление xrayGOUI</h2>
+      <p class="hint" data-i18n="appupd.hint">Свежие релизы проверяются на GitHub. Обновление устанавливается только по вашей команде: скачивается архив, проверяется SHA256, заменяются файлы приложения; папки data\ и geodata\ сохраняются.</p>
+      <div id="appupd-status" class="geo-status"></div>
+      <div class="dialog-actions">
+        <button type="button" id="btn-appupd-check" class="btn" data-i18n="appupd.check">Проверить обновления</button>
+        <button type="button" id="btn-appupd-install" class="btn primary hidden" data-i18n="appupd.update">Обновить</button>
+        <button type="button" id="btn-appupd-close" class="btn" data-i18n="appupd.close">Закрыть</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="routing-dialog">
     <form id="routing-form">
       <h2 data-i18n="routing.dialogTitle">Маршрутизация</h2>

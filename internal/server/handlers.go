@@ -19,7 +19,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	}
 	enabled, server, _ := s.proxy.State()
 	xu := s.xrayUpd.Status()
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"version":             version.Current(),
 		"xrayVersion":         s.runner.XrayVersion(),
 		"xrayInstalled":       xu.Installed,
@@ -35,7 +35,13 @@ func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 			"server":  server,
 		},
 		"dataDir": s.store.DataDir(),
-	})
+	}
+	if au := s.appUpd; au != nil {
+		ast := au.Status()
+		resp["appUpdateAvailable"] = ast.UpdateAvailable
+		resp["appLatestVersion"] = ast.LatestVersion
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // handleGetSettings returns the settings.

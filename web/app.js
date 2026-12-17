@@ -6,6 +6,7 @@ const state = {
   settings: null,
   geo: null, // geodata settings + file states (settings dialog)
   xrayUpd: null, // Xray core state: installed/latest version (xray update dialog)
+  appUpd: null, // xrayGOUI update state (app update dialog)
   profiles: [],
   current: null, // profile being edited: { name, outbound (raw), spec (form view) }
   status: null,
@@ -78,8 +79,13 @@ async function refreshStatus() {
   state.status = st;
   if (st.version) {
     const vEl = $('#app-version');
-    if (vEl.textContent !== 'v' + st.version) vEl.textContent = 'v' + st.version;
+    const t = 'v' + st.version;
+    if (vEl.dataset.version !== t) {
+      vEl.dataset.version = t;
+      vEl.textContent = t;
+    }
   }
+  renderAppVersionBadge(st);
   renderXrayVersionBadge(st);
   const run = st.runner;
   const dot = $('#status-dot');
@@ -1271,6 +1277,142 @@ function renderXrayVersionBadge(st) {
   el.classList.toggle('warn', warn);
 }
 
+// ---------- xrayGOUI app update ----------
+
+// renderAppVersionBadge marks the application-version badge when a fresh
+// xrayGOUI release is available. Checking happens in the background; the
+// update itself is only installed on an explicit user command.
+function renderAppVersionBadge(st) {
+  const el = $('#app-version');
+  if (!el) return;
+  const avail = !!st.appUpdateAvailable;
+  el.classList.toggle('update', avail);
+  const mark = avail
+    ? '<span class="update-mark" title="' + escapeHtml(I18N.t('app.version.updateAvailable')) + '">⚠</span>'
+    : '';
+  const html = escapeHtml('v' + (st.version || '')) + mark;
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+
+// openAppUpdateDialog fetches the xrayGOUI update state and opens the dialog.
+async function openAppUpdateDialog() {
+  let st;
+  try { st = await api('/appupdate'); }
+  catch (e) { toast(e.message, true); return; }
+  renderAppUpdate(st);
+  $('#appupd-dialog').showModal();
+}
+
+// renderAppUpdate shows the running/latest xrayGOUI versions and configures
+// the check/update buttons. Nothing is downloaded until the user clicks.
+function renderAppUpdate(st) {
+  state.appUpd = st;
+  const lines = [];
+  if (st.currentVersion) {
+    lines.push(I18N.t('appupd.current', { version: 'v' + st.currentVersion }));
+  }
+  if (st.updateAvailable) {
+    lines.push(I18N.t('appupd.available', { version: 'v' + st.latestVersion }));
+  } else if (st.latestVersion) {
+    lines.push(I18N.t('appupd.upToDate'));
+  }
+  if (st.latestVersion && st.publishedAt) {
+    lines.push(I18N.t('appupd.published', { date: new Date(st.publishedAt).toLocaleDateString() }));
+  }
+  if (st.checkError) {
+    lines.push(I18N.t('appupd.checkError', { msg: st.checkError }));
+  } else if (!st.latestVersion && (!st.checkedAt || st.checkedAt === '0001-01-01T00:00:00Z')) {
+    lines.push(I18N.t('appupd.notChecked'));
+  }
+  if (!st.supported) {
+    lines.push(I18N.t('appupd.unsupported'));
+  }
+  $('#appupd-status').innerHTML = lines.map((l) => '<div>' + escapeHtml(l) + '</div>').join('');
+
+  const btn = $('#btn-appupd-install');
+  const canInstall = st.supported && !st.installing && st.updateAvailable && st.latestVersion;
+  btn.classList.toggle('hidden', !canInstall);
+  if (canInstall) btn.textContent = I18N.t('appupd.update', { version: 'v' + st.latestVersion });
+  btn.disabled = !!st.installing;
+}
+
+// checkAppUpdate forces an immediate check for a fresh xrayGOUI release.
+async function checkAppUpdate() {
+  const btn = $('#btn-appupd-check');
+  btn.disabled = true;
+  btn.textContent = I18N.t('appupd.checking');
+  try {
+    const st = await postJSON('/appupdate/check', {});
+    renderAppUpdate(st);
+    if (st.checkError) toast(I18N.t('appupd.checkError', { msg: st.checkError }), true);
+    else if (st.updateAvailable) toast(I18N.t('appupd.foundUpdate', { version: 'v' + st.latestVersion }));
+    else toast(I18N.t('appupd.upToDate'));
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false;
+  btn.textContent = I18N.t('appupd.check');
+}
+
+// installAppUpdate downloads and applies the update on the user's command:
+// the backend stages the release, starts the helper, shuts down and the
+// helper restarts the updated application. The page waits for the server
+// to come back and then reloads itself.
+async function installAppUpdate() {
+  const st = state.appUpd;
+  const version = st?.latestVersion ? 'v' + st.latestVersion : '';
+  if (!confirm(I18N.t('appupd.confirm', { version }))) return;
+  const btn = $('#btn-appupd-install');
+  const checkBtn = $('#btn-appupd-check');
+  btn.disabled = true;
+  checkBtn.disabled = true;
+  btn.textContent = I18N.t('appupd.installing');
+  try {
+    const res = await postJSON('/appupdate/install', {});
+    toast(I18N.t('toast.appUpdInstalling', { version: 'v' + (res.version || '') }));
+    $('#appupd-dialog').close();
+    waitForRestart();
+  } catch (e) {
+    toast(e.message, true);
+    btn.disabled = false;
+    checkBtn.disabled = false;
+    try { renderAppUpdate(await api('/appupdate')); } catch { /* ignore */ }
+  }
+}
+
+// waitForRestart polls the backend until the updated application is back
+// (or the timeout passes) and reloads the page to pick up the new web UI.
+async function waitForRestart() {
+  const el = document.createElement('div');
+  el.id = 'restart-overlay';
+  el.className = 'restart-overlay';
+  el.innerHTML = '<div class="restart-box">' +
+    escapeHtml(I18N.t('appupd.restarting')) +
+    '<div class="restart-spinner"></div></div>';
+  document.body.appendChild(el);
+
+  const prevVersion = state.status?.version;
+  let wentDown = false;
+  const deadline = Date.now() + 90000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 1000));
+    try {
+      const res = await fetch('/api/status', { cache: 'no-store' });
+      if (!res.ok) continue;
+      const data = await res.json();
+      // The new process answers: either it reports a different version or
+      // the old one was seen shutting down in between.
+      if ((data.version && data.version !== prevVersion) || wentDown) {
+        window.location.reload();
+        return;
+      }
+    } catch {
+      // Connection refused during the restart — the old process is gone.
+      wentDown = true;
+    }
+  }
+  toast(I18N.t('appupd.restartTimeout'), true);
+  window.location.reload();
+}
+
 // openXrayUpdateDialog fetches the Xray core state and opens the update dialog.
 async function openXrayUpdateDialog() {
   let st;
@@ -1567,6 +1709,10 @@ function init() {
   $('#btn-xrayupd-check').onclick = checkXrayUpdate;
   $('#btn-xrayupd-install').onclick = installXrayUpdate;
   $('#btn-xrayupd-close').onclick = () => $('#xrayupd-dialog').close();
+  $('#app-version').onclick = openAppUpdateDialog;
+  $('#btn-appupd-check').onclick = checkAppUpdate;
+  $('#btn-appupd-install').onclick = installAppUpdate;
+  $('#btn-appupd-close').onclick = () => $('#appupd-dialog').close();
   $('#set-mixed-auth').onchange = updateAuthVisibility;
 
   $('#btn-logs').onclick = refreshLogs;

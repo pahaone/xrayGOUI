@@ -25,6 +25,10 @@ type Options struct {
 	// OnExit is called after the user chose «Завершить», before Run
 	// returns — perform the cleanup there (stop Xray, shut the server).
 	OnExit func()
+	// Quit requests a graceful shutdown (e.g. the self-update helper needs
+	// the process to exit before it can replace the executable). Closing
+	// the channel behaves like «Завершить»: OnExit runs and Run returns.
+	Quit <-chan struct{}
 }
 
 // Run shows the tray icon and blocks until the user chooses «Завершить».
@@ -44,6 +48,9 @@ func Run(opts Options) {
 				case <-mOpen.ClickedCh:
 					browser.Open(opts.OpenURL)
 				case <-mQuit.ClickedCh:
+					systray.Quit()
+					return
+				case <-opts.Quit:
 					systray.Quit()
 					return
 				}

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"xraygoui/internal/appupdate"
 	"xraygoui/internal/config"
 	"xraygoui/internal/geodata"
 	"xraygoui/internal/proxy"
@@ -25,6 +26,10 @@ type Server struct {
 	subs    *subscription.Manager
 	geo     *geodata.Manager
 	xrayUpd *xrayupdate.Manager
+	appUpd  *appupdate.Manager
+	// appQuit asks the tray loop to shut the application down (after the
+	// self-update helper was started); set by main.
+	appQuit func()
 
 	// connCheckMu serializes the background connection checks started
 	// after a profile (re)start (see conncheck.go).
@@ -46,8 +51,14 @@ type Server struct {
 	speedJob *speedtestJob
 }
 
+// SetAppQuit registers the callback that asks the application to shut down
+// gracefully (used by the self-update flow after the helper is started).
+func (s *Server) SetAppQuit(fn func()) {
+	s.appQuit = fn
+}
+
 // New creates the server and starts the subscription background updater.
-func New(store *config.Store, rn *runner.Runner, exe, webDir string, geo *geodata.Manager, xrayUpd *xrayupdate.Manager) *Server {
+func New(store *config.Store, rn *runner.Runner, exe, webDir string, geo *geodata.Manager, xrayUpd *xrayupdate.Manager, appUpd *appupdate.Manager) *Server {
 	s := &Server{
 		store:   store,
 		runner:  rn,
@@ -56,6 +67,7 @@ func New(store *config.Store, rn *runner.Runner, exe, webDir string, geo *geodat
 		proxy:   proxy.NewController(),
 		geo:     geo,
 		xrayUpd: xrayUpd,
+		appUpd:  appUpd,
 	}
 	s.subs = subscription.NewManager(store.DataDir(), store)
 	s.subs.IsRunning = func(name string) bool { return rn.CurrentProfile() == name }
@@ -107,6 +119,9 @@ func (s *Server) Router() http.Handler {
 	mux.HandleFunc("GET /api/xrayupdate", s.handleGetXrayUpdate)
 	mux.HandleFunc("POST /api/xrayupdate/check", s.handleCheckXrayUpdate)
 	mux.HandleFunc("POST /api/xrayupdate/install", s.handleInstallXrayUpdate)
+	mux.HandleFunc("GET /api/appupdate", s.handleGetAppUpdate)
+	mux.HandleFunc("POST /api/appupdate/check", s.handleCheckAppUpdate)
+	mux.HandleFunc("POST /api/appupdate/install", s.handleInstallAppUpdate)
 	mux.Handle("/", http.FileServer(http.Dir(s.webDir)))
 	return securityMiddleware(mux)
 }
