@@ -63,9 +63,11 @@ type RoutingRuleSpec struct {
 	// Action is one of RoutingActionBlock / RoutingActionDirect /
 	// RoutingActionProxy.
 	Action string `json:"action"`
-	// Domain matches the domain and all its subdomains.
+	// Domain matches the domain and all its subdomains (rendered with the
+	// "domain:" prefix; a bare entry would otherwise be a substring match
+	// in Xray, because "domain" defaults to Domain_Substr there).
 	Domain []string `json:"domain,omitempty"`
-	// Full matches domains exactly (rendered with the "domain:" prefix).
+	// Full matches domains exactly (rendered with the "full:" prefix).
 	Full []string `json:"full,omitempty"`
 	// Geosite holds geosite.dat tags (rendered with the "geosite:" prefix).
 	Geosite []string `json:"geosite,omitempty"`
@@ -193,18 +195,27 @@ func routingTagOf(action string) string {
 	}
 }
 
-// domainList renders the domain conditions: plain domains, "domain:" for
-// exact matches and "geosite:" for geosite.dat tags.
+// domainList renders the domain conditions: "domain:" matches the domain
+// and all its subdomains, "full:" matches the domain exactly, "geosite:"
+// refers to a geosite.dat tag. Entries that already carry an explicit
+// Xray prefix (keyword:, regexp:, ext:, ...) are passed through as-is so
+// that conditions the form does not model survive a round-trip.
 func domainList(r RoutingRuleSpec) []any {
 	var out []any
 	for _, d := range r.Domain {
 		if d = strings.TrimSpace(d); d != "" {
+			if !hasDomainPrefix(d) {
+				d = "domain:" + d
+			}
 			out = append(out, d)
 		}
 	}
 	for _, d := range r.Full {
 		if d = strings.TrimSpace(d); d != "" {
-			out = append(out, "domain:"+d)
+			if !hasDomainPrefix(d) {
+				d = "full:" + d
+			}
+			out = append(out, d)
 		}
 	}
 	for _, t := range r.Geosite {
@@ -213,6 +224,25 @@ func domainList(r RoutingRuleSpec) []any {
 		}
 	}
 	return out
+}
+
+// domainPrefixes lists the domain-rule prefixes Xray understands. A value
+// starting with one of them is already typed explicitly and is not wrapped
+// again by the form.
+var domainPrefixes = []string{
+	"domain:", "full:", "keyword:", "regexp:", "dotless:",
+	"geosite:", "ext:", "ext-domain:", "ext-site:",
+}
+
+// hasDomainPrefix reports whether s already carries an Xray domain-rule
+// prefix.
+func hasDomainPrefix(s string) bool {
+	for _, p := range domainPrefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // ipList renders the IP conditions: plain IPs/CIDRs and "geoip:" tags.
@@ -263,8 +293,12 @@ func RoutingSpecFromXray(raw map[string]any) *RoutingSpec {
 			case strings.HasPrefix(d, "geosite:"):
 				rs.Geosite = append(rs.Geosite, strings.TrimPrefix(d, "geosite:"))
 			case strings.HasPrefix(d, "domain:"):
-				rs.Full = append(rs.Full, strings.TrimPrefix(d, "domain:"))
+				rs.Domain = append(rs.Domain, strings.TrimPrefix(d, "domain:"))
+			case strings.HasPrefix(d, "full:"):
+				rs.Full = append(rs.Full, strings.TrimPrefix(d, "full:"))
 			default:
+				// Conditions the form does not model (keyword:, regexp:, ext:, ...)
+				// are kept as-is so that they survive a round-trip.
 				rs.Domain = append(rs.Domain, d)
 			}
 		}

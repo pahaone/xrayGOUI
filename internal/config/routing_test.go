@@ -7,8 +7,9 @@ import (
 )
 
 // TestBuildXrayRouting checks the conversion of the form spec into the
-// native Xray routing object: prefixes for geosite/geoip/exact domains,
-// skipping of disabled rules and the domainStrategy emission.
+// native Xray routing object: "domain:" for domains and subdomains,
+// "full:" for exact domains, geosite/geoip prefixes, skipping of disabled
+// rules and the domainStrategy emission.
 func TestBuildXrayRouting(t *testing.T) {
 	spec := &RoutingSpec{
 		DomainStrategy: "IPIfNonMatch",
@@ -63,8 +64,11 @@ func TestBuildXrayRouting(t *testing.T) {
 
 	r1, _ := rules[1].(map[string]any)
 	d1, _ := r1["domain"].([]any)
-	want := []any{"local.example", "domain:exact.example"}
+	want := []any{"domain:local.example", "full:exact.example"}
 	if len(d1) != len(want) {
+		t.Errorf("rule1 domain = %v, want %v", d1, want)
+	}
+	if len(d1) == 2 && (d1[0] != want[0] || d1[1] != want[1]) {
 		t.Errorf("rule1 domain = %v, want %v", d1, want)
 	}
 	ip1, _ := r1["ip"].([]any)
@@ -85,6 +89,50 @@ func TestBuildXrayRouting(t *testing.T) {
 	}
 	if !RoutingHasProxy(raw) {
 		t.Error("RoutingHasProxy = false, want true")
+	}
+}
+
+// TestBuildXrayRoutingPrefixed checks that entries already carrying an
+// explicit Xray prefix are passed through untouched instead of being
+// wrapped into "domain:"/"full:" again (so conditions the form does not
+// model survive a round-trip).
+func TestBuildXrayRoutingPrefixed(t *testing.T) {
+	spec := &RoutingSpec{
+		Rules: []RoutingRuleSpec{
+			{
+				Enabled: true, Action: RoutingActionProxy,
+				Domain: []string{"keyword:ads", "regexp:\\.example$", "ext:geosite.dat:cn", "plain.example"},
+				Full:   []string{"full:already.example", "exact.example"},
+			},
+		},
+	}
+	raw := BuildXrayRouting(spec)
+	rules, _ := raw["rules"].([]any)
+	r0, _ := rules[0].(map[string]any)
+	d0, _ := r0["domain"].([]any)
+	want := []any{
+		"keyword:ads", "regexp:\\.example$", "ext:geosite.dat:cn", "domain:plain.example",
+		"full:already.example", "full:exact.example",
+	}
+	if len(d0) != len(want) {
+		t.Fatalf("domain = %v, want %v", d0, want)
+	}
+	for i := range want {
+		if d0[i] != want[i] {
+			t.Errorf("domain[%d] = %v, want %v", i, d0[i], want[i])
+		}
+	}
+	// Conditions the form does not model come back into the Domain list as-is.
+	back := RoutingSpecFromXray(raw)
+	got := strings.Join(back.Rules[0].Domain, ",")
+	if !strings.Contains(got, "keyword:ads") || !strings.Contains(got, "regexp:\\.example$") {
+		t.Errorf("round-trip lost unmodelled conditions: %q", got)
+	}
+	if strings.Join(back.Rules[0].Full, ",") != "already.example,exact.example" {
+		t.Errorf("round-trip full = %v", back.Rules[0].Full)
+	}
+	if !strings.Contains(got, "plain.example") {
+		t.Errorf("round-trip domain = %q, want plain.example without prefix", got)
 	}
 }
 
