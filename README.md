@@ -2,23 +2,44 @@
 
 [![Release](https://img.shields.io/github/v/release/pahaone/xrayGOUI)](https://github.com/pahaone/xrayGOUI/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/pahaone/xrayGOUI/total)](https://github.com/pahaone/xrayGOUI/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue)](#quick-start)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux-blue)](#quick-start)
 [![Go](https://img.shields.io/github/go-mod/go-version/pahaone/xrayGOUI)](https://go.dev)
 [![License](https://img.shields.io/github/license/pahaone/xrayGOUI)](LICENSE)
 
 *Read this in other languages: [Русский](README_RU.md)*
 
-A **portable** client for the [Xray](https://xtls.github.io/en/) core with a web interface — run **VLESS / REALITY / Hysteria2 / Trojan / Shadowsocks / VMess** on Windows without installing anything. Download the zip, unpack, launch `xraygoui.exe`. No Go, no config files to hand-edit.
+A **portable** client for the [Xray](https://xtls.github.io/en/) core with a web interface — run **VLESS / REALITY / Hysteria2 / Trojan / Shadowsocks / VMess** on Windows or Linux without installing anything. Download the zip, unpack, launch `xraygoui.exe` (Windows) or `xraygoui` (Linux). No Go, no config files to hand-edit.
 
 ## Quick start
 
-1. **Download** the latest archive [`xraygoui-*-windows-x64.zip`](https://github.com/pahaone/xrayGOUI/releases/latest) from the [Releases page](https://github.com/pahaone/xrayGOUI/releases).
-2. **Unpack** it to any folder — the bundle already contains the Xray core, geo data and the web UI (fully self-contained, nothing is written to `%APPDATA%`).
-3. **Run** `xraygoui.exe` — the interface opens at <http://127.0.0.1:8899>. Paste a `vless://…` link (📋 button) or create a profile, press **▶ Start**, and toggle the **System proxy** switch.
+### Windows
 
-> Prefer the command line? The download URL of the latest build is available via the GitHub API:
+1. **Download** the latest archive [`xraygoui-*-windows-x64.zip`](https://github.com/pahaone/xrayGOUI/releases/latest) (and, if you want to verify it, the matching `.zip.sha256`) from the [Releases page](https://github.com/pahaone/xrayGOUI/releases).
+2. **Unpack** it to any folder — the bundle already contains the Xray core, geo data and the web UI (fully self-contained, nothing is written to `%APPDATA%`).
+3. **Run** `xraygoui.exe` — the interface opens at <http://127.0.0.1:8899> (the app lives in the system tray). Paste a `vless://…` link (📋 button) or create a profile, press **▶ Start**, and toggle the **System proxy** switch.
+
+### Linux
+
+1. **Download** the latest archive [`xraygoui-*-linux-x64.zip`](https://github.com/pahaone/xrayGOUI/releases/latest) and its checksum `xraygoui-*-linux-x64.zip.sha256` from the [Releases page](https://github.com/pahaone/xrayGOUI/releases).
+2. **Verify and unpack** it to any folder:
+
+   ```bash
+   sha256sum -c xraygoui-*-linux-x64.zip.sha256
+   unzip xraygoui-*-linux-x64.zip
+   cd xraygoui
+   ```
+
+   The bundle is self-contained (Xray core + `geoip.dat`/`geosite.dat` + web UI); the executable bits are preserved in the archive (`xraygoui` and `Xray/xray` are `0755`).
+3. **Run** `./xraygoui` — the interface opens at <http://127.0.0.1:8899>. On a desktop session the app shows a tray icon (via DBus/StatusNotifier); on a headless server (no session bus) it runs without a tray — use `-no-browser` and open the URL yourself, and stop it with `SIGTERM`/`Ctrl+C` (Xray is stopped and the running profile is remembered for auto-start).
+
+> `xrayGOUI` is a portable folder: nothing is installed system-wide, `data/` (profiles, settings) and `geodata/` live next to the executable. On Linux the system proxy switch and the in-app self-update are Windows-only features; Xray itself and the web UI work the same on both platforms.
+
+> Prefer the command line? The download URLs of the latest build are available via the GitHub API:
 > ```powershell
 > (Invoke-RestMethod https://api.github.com/repos/pahaone/xrayGOUI/releases/latest).assets.browser_download_url
+> ```
+> ```bash
+> curl -fsSL https://api.github.com/repos/pahaone/xrayGOUI/releases/latest | grep -o '"browser_download_url": "[^"]*"'
 > ```
 
 ## Install or update with a single command
@@ -144,16 +165,41 @@ To assemble a ready-to-run distribution (executable + web UI + Xray):
 go run ./cmd/distbuild
 ```
 
-The result is placed in `dist\xraygoui\` and packed into `dist\xraygoui-dist.zip` (the archive attached to every [release](https://github.com/pahaone/xrayGOUI/releases)). The folder is fully self-contained: copy it (or extract the zip) to any Windows machine and run `xraygoui.exe` — no Go toolchain or source code required.
+The result is placed in `dist\xraygoui\` and packed into a release-named archive `dist\xraygoui-<version>-<os>-<arch>.zip` (e.g. `xraygoui-1.25.0-windows-x64.zip` or `xraygoui-1.25.0-linux-x64.zip`), with a checksum file `*.zip.sha256` next to it (`sha256sum -c` compatible). These archives are attached to every [release](https://github.com/pahaone/xrayGOUI/releases). The folder is fully self-contained: copy it (or extract the zip) to the target machine and run `xraygoui.exe` (Windows) or `xraygoui` (Linux) — no Go toolchain or source code required.
 
 Flags:
 
 ```
-go run ./cmd/distbuild -dist <folder> — output folder (defaults to dist)
-go run ./cmd/distbuild -skip-zip      — do not create the zip archive
+go run ./cmd/distbuild -dist <folder>     — output folder (defaults to dist)
+go run ./cmd/distbuild -skip-zip          — do not create the zip archive and .sha256
+go run ./cmd/distbuild -goos <os>         — target OS: windows or linux (defaults to the host)
+go run ./cmd/distbuild -goarch <arch>     — target architecture: amd64, arm64, 386 (defaults to the host)
+go run ./cmd/distbuild -xray-dir <folder> — folder with the Xray core (defaults to Xray/)
 ```
 
+The build is cross-platform (`GOOS`/`GOARCH`, `CGO_ENABLED=0`): a Linux distribution can be assembled on Windows and vice versa. Executable bits are preserved in the zip (`xraygoui` and `Xray/xray` are always stored as `0755`), so the Linux archive runs right after extraction.
+
 The `dist\` folder is excluded from git.
+
+## Building with GitHub Actions
+
+Releases are built automatically by the [`.github/workflows/release.yml`](.github/workflows/release.yml) workflow:
+
+- **On a `v<version>` tag** (e.g. `v1.26.0`) — the workflow verifies that the tag matches [`internal/version/VERSION`](internal/version/VERSION), runs the tests, builds **Windows x64** and **Linux x64** distributions and attaches the archives and their `.sha256` files to the GitHub Release.
+- **Manually** (`Actions → Release → Run workflow`) — the same build steps run and the artifacts can be downloaded; you can optionally create a Release and pin a specific Xray-core tag instead of the latest stable one.
+
+Release procedure:
+
+```powershell
+.\bump_version.ps1 -Minor      # bump the version in internal/version/VERSION
+git add -A; git commit -m "release v1.26.0"
+git tag v1.26.0
+git push origin main --tags
+```
+
+The Xray core is not part of the repository: the workflow downloads the latest stable [XTLS/Xray-core](https://github.com/XTLS/Xray-core/releases) release (`Xray-windows-64.zip` / `Xray-linux-64.zip`) and unpacks it into `Xray/` before the build.
+
+> **Linux build notes:** the tray uses DBus/StatusNotifier. Without a session bus (headless server, SSH, container) the app starts in headless mode without a tray icon — the web UI and Xray still work, and the process shuts down gracefully on `SIGTERM`/`SIGINT`/Ctrl+C (Xray is stopped and the running profile is remembered for auto-start). The system proxy and the `xrayGOUI` self-update are Windows-only.
 
 ## REST API (brief)
 

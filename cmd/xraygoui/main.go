@@ -10,9 +10,11 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"sync"
+	"syscall"
 	"time"
 
 	"xraygoui/internal/appupdate"
@@ -131,9 +133,22 @@ func main() {
 	// the main goroutine, so it is asked to quit via this channel.
 	quitCh := make(chan struct{})
 	var closeOnce sync.Once
-	srv.SetAppQuit(func() {
+	requestQuit := func() {
 		closeOnce.Do(func() { close(quitCh) })
-	})
+	}
+	srv.SetAppQuit(requestQuit)
+
+	// Graceful shutdown on Ctrl+C / SIGTERM (systemd, launchd, docker stop,
+	// a terminal window): the same path as «Завершить» in the tray — stop
+	// Xray, remember the running profile and shut the web server down.
+	// Without it a signalled process would leave an orphaned Xray behind.
+	sigCh := make(chan os.Signal, 2)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		sig := <-sigCh
+		log.Printf("xrayGOUI: received %s — shutting down", sig)
+		requestQuit()
+	}()
 
 	addr := fmt.Sprintf("127.0.0.1:%d", settings.WebPort)
 	url := fmt.Sprintf("http://%s/", addr)
@@ -194,8 +209,10 @@ func main() {
 			srv.AutoStartProfile(resume)
 		}
 	}()
-	// The tray blocks the main goroutine until «Завершить» is picked; the
-	// OnExit callback then stops Xray and shuts the web server down.
+	// The tray blocks the main goroutine until «Завершить» is picked (or a
+	// signal asks the application to quit); the OnExit callback then stops
+	// Xray and shuts the web server down. On Linux without a reachable
+	// session DBus the tray is skipped and Run only waits for quitCh.
 	tray.Run(tray.Options{
 		Tooltip: fmt.Sprintf("xrayGOUI %s", version.Current()),
 		OpenURL: url,

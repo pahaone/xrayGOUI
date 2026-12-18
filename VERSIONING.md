@@ -55,5 +55,20 @@ The version is included into the build automatically:
 
 ```powershell
 go build -ldflags "-H=windowsgui" -o xraygoui.exe ./cmd/xraygoui   # regular build (Windows: no console window)
-go run ./cmd/distbuild                     # distribution into dist/
+go run ./cmd/distbuild                     # distribution into dist/ (Windows and Linux)
 ```
+
+The distribution archive is named after the release asset:
+`xraygoui-<version>-<os>-<arch>.zip` (for example
+`xraygoui-1.26.0-windows-x64.zip` / `xraygoui-1.26.0-linux-x64.zip`) with a
+`*.zip.sha256` checksum next to it.
+
+## Releasing
+
+Releases are built by GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)):
+
+1. Bump the version with `.\bump_version.ps1` (patch/minor/major as usual) and commit the change.
+2. Push a tag matching the version exactly: `v<MAJOR.MINOR.PATCH>` (e.g. `git tag v1.26.0 && git push origin v1.26.0`).
+3. The workflow verifies that the tag equals `v` + `internal/version/VERSION`, runs `go vet` and `go test`, builds the Windows x64 and Linux x64 distributions with the latest stable Xray-core release and creates the GitHub Release with the archives and their `.sha256` files.
+
+A manual run (`workflow_dispatch`) builds the same artifacts without publishing a release unless the `create_release` option is enabled; `xray_tag` can pin a specific Xray-core release tag.

@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -13,12 +14,22 @@ func TestProfileNameOfConfig(t *testing.T) {
 		path string
 		want string
 	}{
-		{`G:\data\profiles\my-vless_1\config.json`, "my-vless_1"},
-		{`g:\Data\Profiles\Test\config.json`, "Test"},
+		{filepath.Join("data", "profiles", "my-vless_1", "config.json"), "my-vless_1"},
+		{filepath.Join("data", "profiles", "Test", "config.json"), "Test"},
 		{`config.json`, ""},
-		{`G:\config.json`, ""},
+		{filepath.Join("config.json"), ""},
 		{"", ""},
-		{`G:\data\profiles\bad name\config.json`, ""},
+		{filepath.Join("data", "profiles", "bad name", "config.json"), ""},
+	}
+	// Windows-style paths are parsed by the filepath package only on Windows:
+	// on other platforms backslashes are ordinary filename characters.
+	if runtime.GOOS == "windows" {
+		tests = append(tests,
+			struct{ path, want string }{`G:\data\profiles\my-vless_1\config.json`, "my-vless_1"},
+			struct{ path, want string }{`g:\Data\Profiles\Test\config.json`, "Test"},
+			struct{ path, want string }{`G:\config.json`, ""},
+			struct{ path, want string }{`G:\data\profiles\bad name\config.json`, ""},
+		)
 	}
 	for _, tc := range tests {
 		if got := ProfileNameOfConfig(tc.path); got != tc.want {

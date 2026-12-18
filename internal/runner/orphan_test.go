@@ -1,6 +1,11 @@
 package runner
 
-import "testing"
+import (
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
 
 func TestConfigPathFromCommandLine(t *testing.T) {
 	tests := []struct {
@@ -31,6 +36,8 @@ func TestConfigPathFromCommandLine(t *testing.T) {
 }
 
 func TestSameExecutablePath(t *testing.T) {
+	// The helper is Windows-oriented (case-insensitive paths); the path
+	// cleaning itself works with native separators on any platform.
 	tests := []struct {
 		a, b string
 		want bool
@@ -41,9 +48,37 @@ func TestSameExecutablePath(t *testing.T) {
 		{`G:\App\Xray\xray.exe`, `G:\Other\xray.exe`, false},
 		{``, `G:\App\Xray\xray.exe`, false},
 	}
+	if runtime.GOOS != "windows" {
+		// On Unix backslashes are not separators, so the Windows literals
+		// above do not exercise the path cleaning; use native paths instead.
+		tests = []struct {
+			a, b string
+			want bool
+		}{
+			{"/app/Xray/xray", "/app/xray/Xray/xray", true},
+			{"/app/Xray/xray", "/app/xray/../Xray/xray", true},
+			{"  /app/Xray/xray  ", "/app/Xray/xray", true},
+			{"/app/Xray/xray", "/other/xray", false},
+			{"", "/app/Xray/xray", false},
+		}
+	}
 	for _, tc := range tests {
 		if got := sameExecutablePath(tc.a, tc.b); got != tc.want {
 			t.Errorf("sameExecutablePath(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
 		}
+	}
+}
+
+// TestConfigPathFromCommandLineNativePath covers the "-c" parsing with the
+// platform separator (the helper is used by the Linux orphan detection too).
+func TestConfigPathFromCommandLineNativePath(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "profiles", "IPv4", "config.json")
+	cmdline := filepath.Join(t.TempDir(), "xray") + " run -c " + cfg
+	if got := configPathFromCommandLine(cmdline); got != cfg {
+		t.Errorf("configPathFromCommandLine = %q, want %q", got, cfg)
+	}
+	quoted := "xray run -c \"" + cfg + "\""
+	if !strings.Contains(quoted, cfg) || configPathFromCommandLine(quoted) != cfg {
+		t.Errorf("quoted -c parsing failed: %q", configPathFromCommandLine(quoted))
 	}
 }

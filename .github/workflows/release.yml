@@ -1,0 +1,195 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      xray_tag:
+        description: 'Xray-core release tag to bundle (empty = latest stable)'
+        required: false
+        default: ''
+      create_release:
+        description: 'Create a GitHub Release and attach the artifacts'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare release metadata
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      publish_tag: ${{ steps.meta.outputs.publish_tag }}
+      create_release: ${{ steps.meta.outputs.create_release }}
+      xray_tag: ${{ steps.meta.outputs.xray_tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version, tag and Xray-core release
+        id: meta
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          XRAY_TAG_INPUT: ${{ inputs.xray_tag }}
+          CREATE_RELEASE_INPUT: ${{ inputs.create_release }}
+        run: |
+          set -euo pipefail
+
+          version="$(tr -d '[:space:]' < internal/version/VERSION)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::internal/version/VERSION has an invalid value: '$version'"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME}"
+            if [ "$tag" != "v$version" ]; then
+              echo "::error::tag $tag does not match internal/version/VERSION (expected v$version)"
+              exit 1
+            fi
+            publish_tag="$tag"
+            create_release="true"
+          else
+            publish_tag="v$version"
+            create_release="${CREATE_RELEASE_INPUT:-false}"
+          fi
+          echo "publish_tag=$publish_tag" >> "$GITHUB_OUTPUT"
+          echo "create_release=$create_release" >> "$GITHUB_OUTPUT"
+
+          xray_tag="${XRAY_TAG_INPUT:-}"
+          if [ -z "$xray_tag" ]; then
+            xray_tag="$(curl -fsSL \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H 'Accept: application/vnd.github+json' \
+              https://api.github.com/repos/XTLS/Xray-core/releases/latest \
+              | jq -r '.tag_name')"
+          fi
+          if [ -z "$xray_tag" ] || [ "$xray_tag" = "null" ]; then
+            echo "::error::failed to determine the latest stable Xray-core release"
+            exit 1
+          fi
+          echo "xray_tag=$xray_tag" >> "$GITHUB_OUTPUT"
+          echo "xrayGOUI ${version} -> Xray-core ${xray_tag}"
+
+  build:
+    name: Build ${{ matrix.goos }}-${{ matrix.goarch }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            goos: windows
+            goarch: amd64
+            xray_asset: Xray-windows-64.zip
+            exe: xraygoui.exe
+          - os: ubuntu-latest
+            goos: linux
+            goarch: amd64
+            xray_asset: Xray-linux-64.zip
+            exe: xraygoui
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download Xray-core
+        shell: bash
+        env:
+          XRAY_TAG: ${{ needs.prepare.outputs.xray_tag }}
+          XRAY_ASSET: ${{ matrix.xray_asset }}
+        run: |
+          set -euo pipefail
+          url="https://github.com/XTLS/Xray-core/releases/download/${XRAY_TAG}/${XRAY_ASSET}"
+          echo "Downloading $url"
+          curl -fsSL -o xray-core.zip "$url"
+          rm -rf Xray
+          mkdir -p Xray
+          unzip -q -o xray-core.zip -d Xray
+          rm -f xray-core.zip
+          ls -la Xray
+
+      - name: Vet and test
+        shell: bash
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test ./...
+
+      - name: Build distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          go run ./cmd/distbuild -goos "${{ matrix.goos }}" -goarch "${{ matrix.goarch }}" -dist dist
+          ls -la dist
+
+      - name: Verify archive and binary version
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ needs.prepare.outputs.version }}
+          EXE: ${{ matrix.exe }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c ./*.sha256)
+          out="$(./dist/xraygoui/${EXE} -version)"
+          echo "binary reports: $out"
+          if [ "$out" != "xrayGOUI ${EXPECTED_VERSION}" ]; then
+            echo "::error::unexpected binary version: '$out' (expected 'xrayGOUI ${EXPECTED_VERSION}')"
+            exit 1
+          fi
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: xraygoui-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [prepare, build]
+    if: needs.prepare.outputs.create_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: xraygoui-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.publish_tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          ls -la release-assets
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "xrayGOUI ${VERSION}" \
+              --generate-notes \
+              --target "${GITHUB_SHA}"
+          fi

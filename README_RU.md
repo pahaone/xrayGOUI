@@ -2,23 +2,44 @@
 
 [![Release](https://img.shields.io/github/v/release/pahaone/xrayGOUI)](https://github.com/pahaone/xrayGOUI/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/pahaone/xrayGOUI/total)](https://github.com/pahaone/xrayGOUI/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue)](#быстрый-старт)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux-blue)](#быстрый-старт)
 [![Go](https://img.shields.io/github/go-mod/go-version/pahaone/xrayGOUI)](https://go.dev)
 [![License](https://img.shields.io/github/license/pahaone/xrayGOUI)](LICENSE)
 
 *Read this in other languages: [English](README.md)*
 
-**Портативный** клиент ядра [Xray](https://xtls.github.io/en/) с веб-интерфейсом — запускайте **VLESS / REALITY / Hysteria2 / Trojan / Shadowsocks / VMess** на Windows без установки. Скачайте архив, распакуйте, запустите `xraygoui.exe`. Ни Go, ни ручной правки конфигов не требуется.
+**Портативный** клиент ядра [Xray](https://xtls.github.io/en/) с веб-интерфейсом — запускайте **VLESS / REALITY / Hysteria2 / Trojan / Shadowsocks / VMess** на Windows или Linux без установки. Скачайте архив, распакуйте, запустите `xraygoui.exe` (Windows) или `xraygoui` (Linux). Ни Go, ни ручной правки конфигов не требуется.
 
 ## Быстрый старт
 
-1. **Скачайте** свежий архив [`xraygoui-*-windows-x64.zip`](https://github.com/pahaone/xrayGOUI/releases/latest) со страницы [Releases](https://github.com/pahaone/xrayGOUI/releases).
-2. **Распакуйте** в любую папку — внутри уже есть ядро Xray, geo-данные и веб-интерфейс (папка полностью самодостаточна, в `%APPDATA%` ничего не пишется).
-3. **Запустите** `xraygoui.exe` — интерфейс откроется на <http://127.0.0.1:8899>. Вставьте ссылку `vless://…` (кнопка 📋) или создайте профиль, нажмите **▶ Запустить** и при необходимости включите **Системный прокси**.
+### Windows
 
-> Через командную строку ссылку на последнюю сборку отдаёт GitHub API:
+1. **Скачайте** свежий архив [`xraygoui-*-windows-x64.zip`](https://github.com/pahaone/xrayGOUI/releases/latest) (и, при желании проверить, парный `.zip.sha256`) со страницы [Releases](https://github.com/pahaone/xrayGOUI/releases).
+2. **Распакуйте** в любую папку — внутри уже есть ядро Xray, geo-данные и веб-интерфейс (папка полностью самодостаточна, в `%APPDATA%` ничего не пишется).
+3. **Запустите** `xraygoui.exe` — интерфейс откроется на <http://127.0.0.1:8899> (приложение работает в системном трее). Вставьте ссылку `vless://…` (кнопка 📋) или создайте профиль, нажмите **▶ Запустить** и при необходимости включите **Системный прокси**.
+
+### Linux
+
+1. **Скачайте** свежий архив [`xraygoui-*-linux-x64.zip`](https://github.com/pahaone/xrayGOUI/releases/latest) и контрольную сумму `xraygoui-*-linux-x64.zip.sha256` со страницы [Releases](https://github.com/pahaone/xrayGOUI/releases).
+2. **Проверьте и распакуйте** в любую папку:
+
+   ```bash
+   sha256sum -c xraygoui-*-linux-x64.zip.sha256
+   unzip xraygoui-*-linux-x64.zip
+   cd xraygoui
+   ```
+
+   Папка самодостаточна (ядро Xray + `geoip.dat`/`geosite.dat` + веб-интерфейс); права на исполнение в архиве сохранены (`xraygoui` и `Xray/xray` — `0755`).
+3. **Запустите** `./xraygoui` — интерфейс откроется на <http://127.0.0.1:8899>. В графической сессии появится иконка в трее (через DBus/StatusNotifier); на headless-сервере (без session bus) приложение работает без трея — используйте `-no-browser` и откройте адрес вручную, а останавливайте процесс сигналом `SIGTERM`/`Ctrl+C` (Xray останавливается, запущенный профиль запоминается для автозапуска).
+
+> `xrayGOUI` — портативная папка: ничего не устанавливается в систему, `data/` (профили, настройки) и `geodata/` лежат рядом с исполняемым файлом. На Linux переключатель системного прокси и самообновление из интерфейса доступны только в Windows; сам Xray и веб-интерфейс работают одинаково на обеих платформах.
+
+> Через командную строку ссылки на последнюю сборку отдаёт GitHub API:
 > ```powershell
 > (Invoke-RestMethod https://api.github.com/repos/pahaone/xrayGOUI/releases/latest).assets.browser_download_url
+> ```
+> ```bash
+> curl -fsSL https://api.github.com/repos/pahaone/xrayGOUI/releases/latest | grep -o '"browser_download_url": "[^"]*"'
 > ```
 
 ## Установка и обновление одной командой
@@ -144,16 +165,41 @@ go build -ldflags "-H=windowsgui" -o xraygoui.exe ./cmd/xraygoui
 go run ./cmd/distbuild
 ```
 
-Результат собирается в `dist\xraygoui\` и упаковывается в `dist\xraygoui-dist.zip` — именно этот архив приложен к каждому [релизу](https://github.com/pahaone/xrayGOUI/releases). Папка полностью самодостаточна: скопируйте её (или распакуйте zip) на любой компьютер с Windows и запустите `xraygoui.exe` — Go и исходный код не нужны.
+Результат собирается в `dist\xraygoui\` и упаковывается в архив с релизным именем `dist\xraygoui-<версия>-<ос>-<арх>.zip` (например `xraygoui-1.25.0-windows-x64.zip` или `xraygoui-1.25.0-linux-x64.zip`), рядом создаётся контрольная сумма `*.zip.sha256` в формате `sha256sum -c`. Именно эти архивы приложены к каждому [релизу](https://github.com/pahaone/xrayGOUI/releases). Папка полностью самодостаточна: скопируйте её (или распакуйте zip) на целевой компьютер и запустите `xraygoui.exe` (Windows) или `xraygoui` (Linux) — Go и исходный код не нужны.
 
 Флаги:
 
 ```
-go run ./cmd/distbuild -dist <папка> — папка вывода (по умолчанию dist)
-go run ./cmd/distbuild -skip-zip     — не создавать zip-архив
+go run ./cmd/distbuild -dist <папка>     — папка вывода (по умолчанию dist)
+go run ./cmd/distbuild -skip-zip         — не создавать zip-архив и .sha256
+go run ./cmd/distbuild -goos <ос>        — целевая ОС: windows или linux (по умолчанию текущая)
+go run ./cmd/distbuild -goarch <арх>     — целевая архитектура: amd64, arm64, 386 (по умолчанию текущая)
+go run ./cmd/distbuild -xray-dir <папка> — папка с ядром Xray (по умолчанию Xray/)
 ```
 
+Сборка кросс-платформенная (`GOOS`/`GOARCH`, `CGO_ENABLED=0`): Linux-дистрибутив можно собрать из Windows и наоборот. Права на исполнение в zip сохраняются (`xraygoui` и `Xray/xray` всегда `0755`), поэтому Linux-архив запускается сразу после распаковки.
+
 Папка `dist\` исключена из git.
+
+## Сборка через GitHub Actions
+
+Релизы собираются автоматически в workflow [`.github/workflows/release.yml`](.github/workflows/release.yml):
+
+- **По тегу `v<версия>`** (например `v1.26.0`) — workflow проверяет, что тег совпадает с [`internal/version/VERSION`](internal/version/VERSION), запускает тесты, собирает дистрибутивы для **Windows x64** и **Linux x64**, прикладывает архивы и `.sha256` к GitHub Release.
+- **Вручную** (`Actions → Release → Run workflow`) — сборка проходит те же шаги, артефакты доступны для скачивания; при желании можно создать Release и указать конкретный тег Xray-core вместо последнего стабильного.
+
+Порядок выпуска версии:
+
+```powershell
+.\bump_version.ps1 -Minor      # поднять версию в internal/version/VERSION
+git add -A; git commit -m "release v1.26.0"
+git tag v1.26.0
+git push origin main --tags
+```
+
+Ядро Xray в репозиторий не входит: workflow скачивает последний стабильный релиз [XTLS/Xray-core](https://github.com/XTLS/Xray-core/releases) (`Xray-windows-64.zip` / `Xray-linux-64.zip`) и кладёт его файлы в `Xray/` перед сборкой.
+
+> **Особенности Linux-сборки:** системный трей работает через DBus/StatusNotifier. Если session bus недоступен (headless-сервер, SSH, контейнер), приложение запускается без иконки трея в headless-режиме — веб-интерфейс и Xray работают, а процесс штатно завершается по `SIGTERM`/`SIGINT`/Ctrl+C (Xray останавливается, профиль запоминается для автозапуска). Системный прокси и самообновление `xrayGOUI` реализованы только для Windows.
 
 ## REST API (кратко)
 
