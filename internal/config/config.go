@@ -130,6 +130,15 @@ type OutboundSpec struct {
 	ObfsPassword   string `json:"obfsPassword,omitempty"`
 	UdphopPorts    string `json:"udphopPorts,omitempty"`
 	UdphopInterval string `json:"udphopInterval,omitempty"`
+	// Hysteria2 QUIC congestion control (streamSettings.finalmask.quicParams):
+	// Congestion is one of reno, bbr, brutal, force-brutal (empty — Xray's
+	// Hysteria default, brutal). BrutalUp/BrutalDown are the upload/download
+	// rate limits in Xray's Bandwidth format ("1000000", "100kb", "20 mb",
+	// "100 mbps", "1g", "1 tbps"); brutal requires both, force-brutal requires
+	// BrutalUp.
+	Congestion string `json:"congestion,omitempty"`
+	BrutalUp   string `json:"brutalUp,omitempty"`
+	BrutalDown string `json:"brutalDown,omitempty"`
 }
 
 // Profile is a named set of Xray settings. Outbound holds the raw Xray

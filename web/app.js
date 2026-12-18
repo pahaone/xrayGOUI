@@ -826,8 +826,34 @@ function renderSubFields() {
     nf.push(textField('obfsPassword', I18N.t('field.obfsPassword')));
     nf.push(textField('udphopPorts', I18N.t('field.udphopPorts'), 'placeholder="1236-1379"'));
     nf.push(textField('udphopInterval', I18N.t('field.udphopInterval'), 'placeholder="30-60"'));
+    // QUIC congestion control (finalmask.quicParams). The brutal rate limits
+    // are only shown for the brutal modes and are mandatory for "brutal"
+    // (both) and "force-brutal" (upload only).
+    nf.push(selectField('congestion', I18N.t('field.hy2Congestion'), [
+      ['', I18N.t('option.default')],
+      ['brutal', 'brutal'],
+      ['reno', 'reno'],
+      ['bbr', 'bbr'],
+      ['force-brutal', 'force-brutal'],
+    ]));
+    const cg = state.current.spec.congestion || '';
+    // An empty congestion means "brutal" in Hysteria2, so the rate limits
+    // are shown for it too when a profile already carries them.
+    const brutal = cg === 'brutal' || cg === 'force-brutal' ||
+      (cg === '' && (state.current.spec.brutalUp || state.current.spec.brutalDown));
+    if (brutal) {
+      nf.push(textField('brutalUp', I18N.t('field.brutalUp'), 'placeholder="20 mb"'));
+      nf.push(textField('brutalDown', I18N.t('field.brutalDown'), 'placeholder="100 mbps"'));
+    } else if (cg === 'reno' || cg === 'bbr') {
+      // The rate limits are only meaningful for the brutal modes; drop them
+      // from the spec so they are not sent/stored for reno/bbr.
+      delete state.current.spec.brutalUp;
+      delete state.current.spec.brutalDown;
+    }
   }
   $('#net-fields').innerHTML = nf.join('');
+  const cgSel = $('#net-fields [data-key="congestion"]');
+  if (cgSel) cgSel.onchange = () => renderSubFields();
 
   const fpOpts = [['', I18N.t('option.none')], ...FINGERPRINTS.map((f) => [f, f])];
   const kf = [];

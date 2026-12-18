@@ -367,6 +367,9 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 			config.OutboundProtocol(cur.Outbound) == config.OutboundProtocol(newOb):
 			// Keep the fields the form does not model (mux, alpn, ...).
 			ob = config.MergeOutbound(newOb, cur.Outbound)
+			// The Hysteria2 QUIC congestion section is fully owned by the
+			// form, so stale rate limits from the stored outbound are dropped.
+			ob = config.SyncHysteriaQuicParams(ob, newOb)
 		default:
 			ob = newOb
 		}
@@ -412,7 +415,9 @@ func (s *Server) handleConvertProfile(w http.ResponseWriter, r *http.Request) {
 		ob := config.XrayFromSpec(*body.Spec)
 		if ob != nil && body.Base != nil {
 			// Form values win; the stored raw adds fields the form lacks.
+			clean := ob
 			ob = config.MergeOutbound(ob, body.Base)
+			ob = config.SyncHysteriaQuicParams(ob, clean)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"outbound": ob})
 	case body.Outbound != nil:

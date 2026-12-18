@@ -70,3 +70,212 @@ func TestEchConfigListRoundTrip(t *testing.T) {
 		t.Errorf("realitySettings must not contain echConfigList")
 	}
 }
+
+// TestParseBandwidth mirrors Xray's Bandwidth.Bps for the examples from the
+// FinalMask documentation plus the 65536 bytes/s minimum and bad units.
+func TestParseBandwidth(t *testing.T) {
+	ok := []struct {
+		in   string
+		want uint64
+	}{
+		{"1000000", 1000000 / 8},
+		{"600kb", 600 * 1024 / 8},
+		{"20 mb", 20 * 1024 * 1024 / 8},
+		{"100 mbps", 100 * 1024 * 1024 / 8},
+		{"1g", 1 << 30 / 8},
+		{"1 tbps", 1 << 40 / 8},
+		{"100MBPS", 100 * 1024 * 1024 / 8},
+		{"524288", 65536},
+		{"524288 b", 65536},
+		{"1Mbps", 128 * 1024},
+	}
+	for _, c := range ok {
+		got, err := ParseBandwidth(c.in)
+		if err != nil {
+			t.Errorf("ParseBandwidth(%q) error: %v", c.in, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("ParseBandwidth(%q) = %d, want %d", c.in, got, c.want)
+		}
+	}
+	// 524288 bit/s = 65536 bytes/s is the minimum; below it Xray rejects the
+	// config ("must be at least 65536 bytes per second"), so 100kb (12800 B/s)
+	// and the unit-less 65536 (8192 B/s) are errors.
+	bad := []string{"", "abc", "0", "-5", "524287", "65536", "100kb", "100 xbps", "12.5.5 mb", "1Gbpsx"}
+	for _, in := range bad {
+		if _, err := ParseBandwidth(in); err == nil {
+			t.Errorf("ParseBandwidth(%q): expected an error", in)
+		}
+	}
+}
+
+// TestHysteriaQuicParamsRoundTrip checks that the form congestion/brutal
+// fields produce streamSettings.finalmask.quicParams, survive the spec
+// round-trip and validate like Xray's QuicParamsConfig.Build.
+func TestHysteriaQuicParamsRoundTrip(t *testing.T) {
+	spec := OutboundSpec{
+		Protocol: "hysteria", Address: "example.com", Port: 443,
+		Password: "secret", ServerName: "example.com",
+		Congestion: "force-brutal", BrutalUp: "20 mb",
+	}
+	if key := ValidateHysteriaForm(spec); key != "" {
+		t.Errorf("ValidateHysteriaForm(force-brutal) = %q, want empty", key)
+	}
+	ob := XrayFromSpec(spec)
+	ss, _ := ob["streamSettings"].(map[string]any)
+	fm, _ := ss["finalmask"].(map[string]any)
+	qp, ok := fm["quicParams"].(map[string]any)
+	if !ok {
+		t.Fatalf("finalmask.quicParams missing: %v", fm)
+	}
+	if qp["congestion"] != "force-brutal" || qp["brutalUp"] != "20 mb" {
+		t.Errorf("quicParams = %v", qp)
+	}
+	if _, exists := qp["brutalDown"]; exists {
+		t.Errorf("brutalDown must not be emitted when empty: %v", qp)
+	}
+	back := SpecFromXray(ob)
+	if back.Congestion != "force-brutal" || back.BrutalUp != "20 mb" || back.BrutalDown != "" {
+		t.Errorf("SpecFromXray = congestion=%q up=%q down=%q",
+			back.Congestion, back.BrutalUp, back.BrutalDown)
+	}
+
+	// brutal requires both directions and emits both.
+	spec.Congestion = "brutal"
+	spec.BrutalDown = "100 mbps"
+	if key := ValidateHysteriaForm(spec); key != "" {
+		t.Errorf("ValidateHysteriaForm(brutal) = %q, want empty", key)
+	}
+	ob = XrayFromSpec(spec)
+	ss, _ = ob["streamSettings"].(map[string]any)
+	fm, _ = ss["finalmask"].(map[string]any)
+	qp, _ = fm["quicParams"].(map[string]any)
+	if qp["congestion"] != "brutal" || qp["brutalUp"] != "20 mb" || qp["brutalDown"] != "100 mbps" {
+		t.Errorf("quicParams = %v", qp)
+	}
+	back = SpecFromXray(ob)
+	if back.Congestion != "brutal" || back.BrutalUp != "20 mb" || back.BrutalDown != "100 mbps" {
+		t.Errorf("SpecFromXray = %+v", back)
+	}
+
+	// reno/bbr: no rate limits are emitted.
+	spec.Congestion = "bbr"
+	ob = XrayFromSpec(spec)
+	ss, _ = ob["streamSettings"].(map[string]any)
+	fm, _ = ss["finalmask"].(map[string]any)
+	qp, ok = fm["quicParams"].(map[string]any)
+	if !ok || qp["congestion"] != "bbr" {
+		t.Errorf("bbr quicParams = %v", qp)
+	}
+	if _, exists := qp["brutalUp"]; exists {
+		t.Errorf("bbr must not emit brutalUp: %v", qp)
+	}
+	if _, exists := qp["brutalDown"]; exists {
+		t.Errorf("bbr must not emit brutalDown: %v", qp)
+	}
+
+	// The quicParams section shares finalmask with the udp masks.
+	spec.ObfsPassword = "obfspass"
+	ob = XrayFromSpec(spec)
+	ss, _ = ob["streamSettings"].(map[string]any)
+	fm, _ = ss["finalmask"].(map[string]any)
+	if _, ok := fm["udp"].([]any); !ok {
+		t.Errorf("finalmask.udp missing alongside quicParams: %v", fm)
+	}
+	if _, ok := fm["quicParams"].(map[string]any); !ok {
+		t.Errorf("finalmask.quicParams missing alongside udp: %v", fm)
+	}
+
+	// Validation failures.
+	bad := OutboundSpec{Protocol: "hysteria", Congestion: "cubic"}
+	if key := ValidateHysteriaForm(bad); key != "err.badHy2Congestion" {
+		t.Errorf("ValidateHysteriaForm(cubic) = %q", key)
+	}
+	bad = OutboundSpec{Protocol: "hysteria", Congestion: "brutal", BrutalUp: "20 mb"}
+	if key := ValidateHysteriaForm(bad); key != "err.brutalDownRequired" {
+		t.Errorf("ValidateHysteriaForm(brutal without down) = %q", key)
+	}
+	bad = OutboundSpec{Protocol: "hysteria", Congestion: "brutal", BrutalDown: "20 mb"}
+	if key := ValidateHysteriaForm(bad); key != "err.brutalUpRequired" {
+		t.Errorf("ValidateHysteriaForm(brutal without up) = %q", key)
+	}
+	bad = OutboundSpec{Protocol: "hysteria", Congestion: "force-brutal"}
+	if key := ValidateHysteriaForm(bad); key != "err.brutalUpRequired" {
+		t.Errorf("ValidateHysteriaForm(force-brutal without up) = %q", key)
+	}
+	bad = OutboundSpec{Protocol: "hysteria", Congestion: "force-brutal", BrutalUp: "100"}
+	if key := ValidateHysteriaForm(bad); key != "err.badBrutalUp" {
+		t.Errorf("ValidateHysteriaForm(force-brutal bad up) = %q", key)
+	}
+	bad = OutboundSpec{Protocol: "hysteria", Congestion: "brutal", BrutalUp: "1g", BrutalDown: "10 xbps"}
+	if key := ValidateHysteriaForm(bad); key != "err.badBrutalDown" {
+		t.Errorf("ValidateHysteriaForm(brutal bad down) = %q", key)
+	}
+	// Old profiles with no congestion and no rates stay valid.
+	if key := ValidateHysteriaForm(OutboundSpec{Protocol: "hysteria"}); key != "" {
+		t.Errorf("ValidateHysteriaForm(empty) = %q", key)
+	}
+}
+
+// TestCheckUdphopOutboundQuicParams checks that finalmask.quicParams in a raw
+// outbound (JSON tab) is validated the same way the form is.
+func TestCheckUdphopOutboundQuicParams(t *testing.T) {
+	ob := map[string]any{
+		"protocol": "hysteria",
+		"streamSettings": map[string]any{
+			"finalmask": map[string]any{
+				"quicParams": map[string]any{"congestion": "force-brutal", "brutalUp": "10 mbps"},
+			},
+		},
+	}
+	if key := CheckUdphopOutbound(ob); key != "" {
+		t.Errorf("CheckUdphopOutbound(force-brutal) = %q", key)
+	}
+	ss := ob["streamSettings"].(map[string]any)
+	fm := ss["finalmask"].(map[string]any)
+	fm["quicParams"] = map[string]any{"congestion": "brutal"}
+	if key := CheckUdphopOutbound(ob); key != "err.brutalUpRequired" {
+		t.Errorf("CheckUdphopOutbound(brutal) = %q", key)
+	}
+	fm["quicParams"] = map[string]any{"congestion": "bbr"}
+	if key := CheckUdphopOutbound(ob); key != "" {
+		t.Errorf("CheckUdphopOutbound(bbr) = %q", key)
+	}
+	fm["quicParams"] = map[string]any{"congestion": "cubic"}
+	if key := CheckUdphopOutbound(ob); key != "err.badHy2Congestion" {
+		t.Errorf("CheckUdphopOutbound(cubic) = %q", key)
+	}
+}
+
+// TestSyncHysteriaQuicParams checks that the form owns congestion/brutal rates
+// while raw-only quicParams keys survive the merged save.
+func TestSyncHysteriaQuicParams(t *testing.T) {
+	oldOb := map[string]any{
+		"protocol": "hysteria",
+		"streamSettings": map[string]any{
+			"finalmask": map[string]any{
+				"quicParams": map[string]any{
+					"congestion": "brutal", "brutalUp": "20 mb", "brutalDown": "100 mbps",
+					"bbrProfile": "aggressive",
+				},
+			},
+		},
+	}
+	// Switch to bbr: brutalUp/brutalDown must be dropped, bbrProfile kept.
+	from := XrayFromSpec(OutboundSpec{Protocol: "hysteria", Address: "e.com", Port: 443, Congestion: "bbr"})
+	merged := MergeOutbound(from, oldOb)
+	merged = SyncHysteriaQuicParams(merged, from)
+	ss := merged["streamSettings"].(map[string]any)
+	fm := ss["finalmask"].(map[string]any)
+	qp := fm["quicParams"].(map[string]any)
+	if qp["congestion"] != "bbr" || qp["bbrProfile"] != "aggressive" {
+		t.Errorf("merged quicParams = %v", qp)
+	}
+	if _, exists := qp["brutalUp"]; exists {
+		t.Errorf("brutalUp must be dropped for bbr: %v", qp)
+	}
+	if _, exists := qp["brutalDown"]; exists {
+		t.Errorf("brutalDown must be dropped for bbr: %v", qp)
+	}
+}

@@ -314,6 +314,7 @@ func buildStreamSettings(o OutboundSpec) map[string]any {
 			"version": 2,
 			"auth":    o.Password,
 		}
+		finalmask := map[string]any{}
 		// Hysteria2 FinalMask chain (streamSettings.finalmask.udp): the
 		// Salamander obfuscation mask, then "udphop" for port hopping.
 		// udphop must be the last item: FinalMask reverses the array and
@@ -343,7 +344,30 @@ func buildStreamSettings(o OutboundSpec) map[string]any {
 			}
 		}
 		if len(udpMasks) > 0 {
-			s["finalmask"] = map[string]any{"udp": udpMasks}
+			finalmask["udp"] = udpMasks
+		}
+		// Hysteria2 QUIC congestion control (streamSettings.finalmask.quicParams):
+		// congestion is one of reno, bbr, brutal, force-brutal; the brutal
+		// rate limits are only emitted for the brutal modes (an empty
+		// congestion means brutal in Hysteria2).
+		congestion := strings.ToLower(strings.TrimSpace(o.Congestion))
+		quicParams := map[string]any{}
+		if congestion != "" {
+			quicParams["congestion"] = congestion
+		}
+		if congestion == "" || congestion == "brutal" || congestion == "force-brutal" {
+			if up := strings.TrimSpace(o.BrutalUp); up != "" {
+				quicParams["brutalUp"] = up
+			}
+			if down := strings.TrimSpace(o.BrutalDown); down != "" {
+				quicParams["brutalDown"] = down
+			}
+		}
+		if len(quicParams) > 0 {
+			finalmask["quicParams"] = quicParams
+		}
+		if len(finalmask) > 0 {
+			s["finalmask"] = finalmask
 		}
 	}
 	return s
@@ -382,9 +406,10 @@ func hopIntervalValue(lo, hi int) any {
 }
 
 // ValidateHysteriaForm checks the Hysteria2 FinalMask form fields of an
-// outbound spec (udphop ports and interval); it returns an i18n error key,
-// empty when valid. The API calls it before building the outbound so that
-// invalid input is reported instead of being silently dropped.
+// outbound spec (udphop ports and interval) and the QUIC congestion control
+// (congestion, brutalUp, brutalDown); it returns an i18n error key, empty when
+// valid. The API calls it before building the outbound so that invalid input
+// is reported instead of being silently dropped.
 func ValidateHysteriaForm(o OutboundSpec) string {
 	if o.Protocol != "hysteria" {
 		return ""
@@ -399,7 +424,115 @@ func ValidateHysteriaForm(o OutboundSpec) string {
 			return "err.badUdphopInterval"
 		}
 	}
+	return validateQuicParams(o.Congestion, o.BrutalUp, o.BrutalDown)
+}
+
+// validateQuicParams mirrors the QuicParamsConfig.Build checks of Xray-core:
+// congestion must be reno, bbr, brutal or force-brutal; the rate limits use
+// Xray's Bandwidth syntax and must be at least 65536 bytes/s; brutal requires
+// both up and down, force-brutal requires up. It returns an i18n error key,
+// empty when valid.
+func validateQuicParams(congestion, brutalUp, brutalDown string) string {
+	c := strings.ToLower(strings.TrimSpace(congestion))
+	switch c {
+	case "", "reno", "bbr", "brutal", "force-brutal":
+	default:
+		return "err.badHy2Congestion"
+	}
+	// The rate limits are only used by the brutal modes; for reno/bbr they
+	// are ignored (both by the config generator and by Xray).
+	if c != "reno" && c != "bbr" {
+		up := strings.TrimSpace(brutalUp)
+		down := strings.TrimSpace(brutalDown)
+		if up != "" {
+			if _, err := ParseBandwidth(up); err != nil {
+				return "err.badBrutalUp"
+			}
+		}
+		if down != "" {
+			if _, err := ParseBandwidth(down); err != nil {
+				return "err.badBrutalDown"
+			}
+		}
+		switch c {
+		case "brutal":
+			if up == "" {
+				return "err.brutalUpRequired"
+			}
+			if down == "" {
+				return "err.brutalDownRequired"
+			}
+		case "":
+			// An empty congestion means "brutal" in Hysteria2, but old
+			// profiles without any rate limits are valid too (Xray falls
+			// back to BBR).
+			if up != "" || down != "" {
+				if up == "" {
+					return "err.brutalUpRequired"
+				}
+				if down == "" {
+					return "err.brutalDownRequired"
+				}
+			}
+		case "force-brutal":
+			if up == "" {
+				return "err.brutalUpRequired"
+			}
+		}
+	}
 	return ""
+}
+
+// ParseBandwidth parses a Hysteria2 brutal rate limit the way Xray's
+// Bandwidth.Bps does: a number followed by an optional unit (b/bps, k/kb/kbps,
+// m/mb/mbps, g/gb/gbps, t/tb/tbps, case-insensitive, spaces optional), in bits
+// per second; a unit-less number is bps. It returns the rate in bytes per
+// second and enforces Xray's 65536 bytes/s minimum.
+func ParseBandwidth(s string) (uint64, error) {
+	orig := s
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" {
+		return 0, fmt.Errorf("пустое значение пропускной способности")
+	}
+	idx := len(s)
+	for i, c := range s {
+		if (c < '0' || c > '9') && c != '.' {
+			idx = i
+			break
+		}
+	}
+	numStr := s[:idx]
+	unit := strings.TrimSpace(s[idx:])
+	val, err := strconv.ParseFloat(numStr, 64)
+	if err != nil || val <= 0 {
+		return 0, fmt.Errorf("некорректная пропускная способность %q", orig)
+	}
+	const (
+		kilo = 1 << 10
+		mega = 1 << 20
+		giga = 1 << 30
+		tera = 1 << 40
+	)
+	mul := uint64(1)
+	switch unit {
+	case "", "b", "bps":
+		mul = 1
+	case "k", "kb", "kbps":
+		mul = kilo
+	case "m", "mb", "mbps":
+		mul = mega
+	case "g", "gb", "gbps":
+		mul = giga
+	case "t", "tb", "tbps":
+		mul = tera
+	default:
+		return 0, fmt.Errorf("неизвестная единица пропускной способности %q", unit)
+	}
+	bps := uint64(val*float64(mul)) / 8
+	if bps < 65536 {
+		return 0, fmt.Errorf("пропускная способность %q ниже минимума 65536 байт/с", orig)
+	}
+	return bps, nil
 }
 
 // CheckUdphopOutbound validates the "udphop" entries found in a raw Xray
@@ -423,6 +556,19 @@ func CheckUdphopOutbound(o map[string]any) string {
 		if iv, ok := st["interval"]; ok {
 			if _, _, err := parseHopInterval(toStringLoose(iv)); err != nil {
 				return "err.badUdphopInterval"
+			}
+		}
+	}
+	// The quicParams checks below match the Hysteria2 form rules; other
+	// transports carrying quicParams (XHTTP H3, MASQUE) have different
+	// semantics ("brutal" runs as bbr there), so they are left to Xray.
+	if OutboundProtocol(o) == "hysteria" {
+		if qp, ok := fm["quicParams"].(map[string]any); ok && qp != nil {
+			congestion := asString(qp["congestion"])
+			up := toStringLoose(qp["brutalUp"])
+			down := toStringLoose(qp["brutalDown"])
+			if key := validateQuicParams(congestion, up, down); key != "" {
+				return key
 			}
 		}
 	}
@@ -567,8 +713,67 @@ func SpecFromXray(o map[string]any) OutboundSpec {
 				}
 			}
 		}
+		// Hysteria2 QUIC congestion control (finalmask.quicParams).
+		if qp, ok := fm["quicParams"].(map[string]any); ok {
+			s.Congestion = asString(qp["congestion"])
+			s.BrutalUp = toStringLoose(qp["brutalUp"])
+			s.BrutalDown = toStringLoose(qp["brutalDown"])
+		}
 	}
 	return s
+}
+
+// SyncHysteriaQuicParams updates the finalmask.quicParams section of the
+// merged outbound ob from the form spec "from" (a fresh XrayFromSpec result).
+// MergeOutbound keeps raw-only keys from the stored outbound, so a removed
+// rate limit (or a congestion switch that no longer needs one) would
+// otherwise survive the merge; at the same time raw-only quicParams keys the
+// form does not model (bbrProfile, debug, window sizes, ...) are preserved.
+func SyncHysteriaQuicParams(ob, from map[string]any) map[string]any {
+	if ob == nil || from == nil || OutboundProtocol(ob) != "hysteria" {
+		return ob
+	}
+	ss, _ := ob["streamSettings"].(map[string]any)
+	fss, _ := from["streamSettings"].(map[string]any)
+	if ss == nil || fss == nil {
+		return ob
+	}
+	ffm, _ := fss["finalmask"].(map[string]any)
+	var newQP map[string]any
+	if ffm != nil {
+		newQP, _ = ffm["quicParams"].(map[string]any)
+	}
+	fm, _ := ss["finalmask"].(map[string]any)
+	var oldQP map[string]any
+	if fm != nil {
+		oldQP, _ = fm["quicParams"].(map[string]any)
+	}
+	mergedQP := map[string]any{}
+	for k, v := range oldQP {
+		switch k {
+		case "congestion", "brutalUp", "brutalDown":
+			continue // owned by the form
+		}
+		mergedQP[k] = deepCopyValue(v)
+	}
+	for k, v := range newQP {
+		mergedQP[k] = deepCopyValue(v)
+	}
+	if len(mergedQP) == 0 {
+		if fm != nil {
+			delete(fm, "quicParams")
+			if len(fm) == 0 {
+				delete(ss, "finalmask")
+			}
+		}
+		return ob
+	}
+	if fm == nil {
+		fm = map[string]any{}
+		ss["finalmask"] = fm
+	}
+	fm["quicParams"] = mergedQP
+	return ob
 }
 
 // MergeOutbound deep-merges src into a copy of dst. Keys present only in src
