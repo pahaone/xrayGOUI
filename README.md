@@ -186,7 +186,7 @@ The `dist\` folder is excluded from git.
 Releases are built automatically by the [`.github/workflows/release.yml`](.github/workflows/release.yml) workflow:
 
 - **On a `v<version>` tag** (e.g. `v1.26.0`) — the workflow verifies that the tag matches [`internal/version/VERSION`](internal/version/VERSION), runs the tests, builds **Windows x64** and **Linux x64** distributions and attaches the archives and their `.sha256` files to the GitHub Release.
-- **Manually** (`Actions → Release → Run workflow`) — the same build steps run and the artifacts can be downloaded; you can optionally create a Release and pin a specific Xray-core tag instead of the latest stable one.
+- **Manually** (`Actions → Release → Run workflow`) — the same build steps run and, on success, the GitHub Release for the version from `internal/version/VERSION` is published (or updated) automatically. Set `create_release: false` to skip publishing (artifacts only); `xray_tag` pins a specific Xray-core tag instead of the latest stable one.
 
 Release procedure:
 

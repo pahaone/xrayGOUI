@@ -186,7 +186,7 @@ go run ./cmd/distbuild -xray-dir <папка> — папка с ядром Xray 
 Релизы собираются автоматически в workflow [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
 - **По тегу `v<версия>`** (например `v1.26.0`) — workflow проверяет, что тег совпадает с [`internal/version/VERSION`](internal/version/VERSION), запускает тесты, собирает дистрибутивы для **Windows x64** и **Linux x64**, прикладывает архивы и `.sha256` к GitHub Release.
-- **Вручную** (`Actions → Release → Run workflow`) — сборка проходит те же шаги, артефакты доступны для скачивания; при желании можно создать Release и указать конкретный тег Xray-core вместо последнего стабильного.
+- **Вручную** (`Actions → Release → Run workflow`) — выполняются те же шаги, и при успешной сборке Release для версии из `internal/version/VERSION` публикуется (или обновляется) автоматически. Параметр `create_release: false` отключает публикацию (остаются только артефакты), `xray_tag` позволяет указать конкретный тег Xray-core вместо последнего стабильного.
 
 Порядок выпуска версии:
 

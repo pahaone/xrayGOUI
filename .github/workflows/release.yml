@@ -11,10 +11,10 @@ on:
         required: false
         default: ''
       create_release:
-        description: 'Create a GitHub Release and attach the artifacts'
+        description: 'Create or update the GitHub Release and attach the artifacts'
         required: false
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -62,7 +62,7 @@ jobs:
             create_release="true"
           else
             publish_tag="v$version"
-            create_release="${CREATE_RELEASE_INPUT:-false}"
+            create_release="${CREATE_RELEASE_INPUT:-true}"
           fi
           echo "publish_tag=$publish_tag" >> "$GITHUB_OUTPUT"
           echo "create_release=$create_release" >> "$GITHUB_OUTPUT"
