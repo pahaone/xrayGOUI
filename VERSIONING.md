@@ -22,6 +22,17 @@ no `-ldflags` are needed when building.
 When bumping MAJOR and MINOR, the lower digits are reset to zero
 (1.4.2 → 2.0.0 or 1.5.0).
 
+After the version is bumped, the changes must be committed and pushed to GitHub:
+
+```powershell
+git add -A
+git commit -m "chore: bump version to <version>"
+git push origin main
+```
+
+Builds (`go build`, `go run ./cmd/distbuild`, etc.) are performed **only** on a separate
+explicit command — never automatically as part of a task or a version bump.
+
 The script is run from the project root and prints the result, for example:
 
 ```

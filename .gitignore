@@ -29,3 +29,6 @@ node_modules/
 # Cline / Roo Code rules (local agent config)
 .clinerules
 .roo/
+
+# VS Code workspace settings
+.vscode/
