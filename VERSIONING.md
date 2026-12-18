@@ -26,9 +26,14 @@ After the version is bumped, the changes must be committed and pushed to GitHub:
 
 ```powershell
 git add -A
-git commit -m "chore: bump version to <version>"
+git commit -m "<meaningful description of what changed>"
 git push origin main
 ```
+
+The `-m` message must be a meaningful description of the actual changes
+(e.g. `fix: ignore .vscode directory`, `feat: add routing presets`), not a
+generic `bump version` — optionally with the version appended (`(v<version>)`).
+If the user explicitly forbids committing/pushing, skip these steps.
 
 Builds (`go build`, `go run ./cmd/distbuild`, etc.) are performed **only** on a separate
 explicit command — never automatically as part of a task or a version bump.
