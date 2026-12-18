@@ -160,6 +160,10 @@ func TestStatusNoRelease(t *testing.T) {
 }
 
 func TestFetchLatestRelease(t *testing.T) {
+	if !supportedPlatform(runtime.GOOS, runtime.GOARCH) {
+		t.Skipf("self-update is not supported on %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+	wantAsset := assetNameFor("1.23.2", runtime.GOOS, runtime.GOARCH)
 	h := strings.Repeat("c", 64)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Accept") != "application/vnd.github+json" {
@@ -192,8 +196,8 @@ func TestFetchLatestRelease(t *testing.T) {
 	m.mu.Lock()
 	rel := m.release
 	m.mu.Unlock()
-	if rel == nil || rel.AssetName != "xraygoui-1.23.2-windows-x64.zip" {
-		t.Errorf("release = %+v", rel)
+	if rel == nil || rel.AssetName != wantAsset {
+		t.Errorf("release = %+v, want asset %q", rel, wantAsset)
 	}
 	if rel != nil && rel.Digest != "sha256:"+h {
 		t.Errorf("Digest = %q", rel.Digest)

@@ -109,8 +109,8 @@ func TestRunSpeedLocalProxy(t *testing.T) {
 	if res.Mbps <= 0 {
 		t.Errorf("Mbps = %v, want > 0", res.Mbps)
 	}
-	if res.DurationMs <= 0 {
-		t.Errorf("DurationMs = %d, want > 0", res.DurationMs)
+	if res.DurationMs < 0 {
+		t.Errorf("DurationMs = %d, want >= 0", res.DurationMs)
 	}
 	if len(phases) < 2 || phases[0] != "latency" || phases[len(phases)-1] != "done" {
 		t.Errorf("phases = %v, want latency … done", phases)

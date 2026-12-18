@@ -3,6 +3,7 @@ package runner
 import (
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -25,11 +26,17 @@ func configPathFromCommandLine(commandLine string) string {
 
 // sameExecutablePath reports whether two paths point to the same file
 // (Windows paths are case-insensitive and may differ in redundant elements,
-// so both are cleaned before comparing).
+// so both are cleaned before comparing; on Unix the comparison is
+// case-sensitive).
 func sameExecutablePath(a, b string) bool {
 	a = strings.TrimSpace(a)
 	if a == "" {
 		return false
 	}
-	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	ca := filepath.Clean(a)
+	cb := filepath.Clean(strings.TrimSpace(b))
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(ca, cb)
+	}
+	return ca == cb
 }

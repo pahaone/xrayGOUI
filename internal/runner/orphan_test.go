@@ -36,8 +36,9 @@ func TestConfigPathFromCommandLine(t *testing.T) {
 }
 
 func TestSameExecutablePath(t *testing.T) {
-	// The helper is Windows-oriented (case-insensitive paths); the path
-	// cleaning itself works with native separators on any platform.
+	// Windows paths are case-insensitive and use backslashes; on Unix the
+	// comparison is case-sensitive with forward slashes. The path cleaning
+	// works with native separators on any platform.
 	tests := []struct {
 		a, b string
 		want bool
@@ -55,9 +56,10 @@ func TestSameExecutablePath(t *testing.T) {
 			a, b string
 			want bool
 		}{
-			{"/app/Xray/xray", "/app/xray/Xray/xray", true},
+			{"/app/Xray/xray", "/app/Xray/xray", true},
 			{"/app/Xray/xray", "/app/xray/../Xray/xray", true},
 			{"  /app/Xray/xray  ", "/app/Xray/xray", true},
+			{"/app/Xray/xray", "/app/xray/xray", false}, // case-sensitive on Unix
 			{"/app/Xray/xray", "/other/xray", false},
 			{"", "/app/Xray/xray", false},
 		}

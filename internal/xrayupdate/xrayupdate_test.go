@@ -53,7 +53,7 @@ func TestExtractBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	zw := zip.NewWriter(f)
-	w, err := zw.Create("xray.exe")
+	w, err := zw.Create(BinaryName())
 	if err != nil {
 		t.Fatal(err)
 	}

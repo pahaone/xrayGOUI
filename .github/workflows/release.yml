@@ -118,11 +118,16 @@ jobs:
           url="https://github.com/XTLS/Xray-core/releases/download/${XRAY_TAG}/${XRAY_ASSET}"
           echo "Downloading $url"
           curl -fsSL -o xray-core.zip "$url"
-          rm -rf Xray
-          mkdir -p Xray
-          unzip -q -o xray-core.zip -d Xray
-          rm -f xray-core.zip
-          ls -la Xray
+
+      - name: Extract Xray-core
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item -Recurse -Force Xray -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path Xray | Out-Null
+          Expand-Archive -Path xray-core.zip -DestinationPath Xray -Force
+          Remove-Item xray-core.zip
+          Get-ChildItem Xray
 
       - name: Vet and test
         shell: bash
