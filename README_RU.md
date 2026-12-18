@@ -76,7 +76,7 @@ irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 | iex
 ## Возможности
 
 - **Без установки** — одна портативная папка: перенесите на любой ПК с Windows, и всё работает. Данные хранятся в `data\` рядом с исполняемым файлом.
-- **Импорт по ссылке** — вставьте share-ссылку `vless://`, `vmess://`, `trojan://` или `ss://`, и профиль создастся сам.
+- **Импорт по ссылке** — вставьте share-ссылку `vless://`, `vmess://`, `trojan://`, `ss://` или `hysteria2://`, и профиль создастся сам.
 - **Подписки** — добавьте URL подписки (🔗): профили импортируются и обновляются по расписанию.
 - **Правила маршрутизации** — окно 🔀 разделяет трафик по доменам, тегам `geosite.dat` / `geoip.dat`, IP/CIDR, портам, протоколам и сети: блокировать, пускать напрямую или через прокси. Два пресета (приватные сети, BitTorrent) включены по умолчанию.
 - **Живая статистика и тест скорости** — счётчики uplink/downlink по каждому профилю напрямую из gRPC API Xray, плюс встроенный ⚡ тест скорости скачивания через работающий прокси.
@@ -90,7 +90,7 @@ irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 | iex
 <details>
 <summary>Под капотом</summary>
 
-- **Бэкенд**: Go (только стандартная библиотека + `golang.org/x/sys` для реестра Windows и `golang.org/x/net` для HTTP/2-клиента gRPC API статистики Xray).
+- **Бэкенд**: Go (стандартная библиотека + `golang.org/x/sys` для реестра Windows, `golang.org/x/net` для HTTP/2-клиента gRPC API статистики Xray и `fyne.io/systray` + `github.com/godbus/dbus/v5` для системного трея в Windows/Linux).
 - **Фронтенд**: обычные HTML/CSS/JS в папке `web\` — лежат в открытом виде, редактируются на лету без пересборки.
 - **Версионирование**: семантические версии `MAJOR.MINOR.PATCH`; версия программы и версия ядра Xray отображаются бейджами в шапке, доступны через `xraygoui.exe -version` и `GET /api/status`. Правила — в [VERSIONING.md](VERSIONING.md).
 
@@ -114,6 +114,7 @@ xraygoui.exe -no-browser     — без автооткрытия браузер�
 xraygoui.exe -port 9000      — изменить порт веб-интерфейса
 xraygoui.exe -root <папка>   — корень приложения (по умолчанию — папка .exe)
 xraygoui.exe -data-dir <папка> — папка данных (по умолчанию <root>\data)
+xraygoui.exe -version        — показать версию и выйти
 ```
 
 Веб-интерфейс: <http://127.0.0.1:8899>
@@ -127,23 +128,27 @@ xrayGOUI\
 ├── xraygoui.exe        — GUI (веб-сервер)
 ├── Xray\               — бинарник Xray (+ geoip.dat / geosite.dat, переносятся в geodata\)
 ├── geodata\            — geoip.dat / geosite.dat (скачиваются автоматически)
-├── web\                — фронтенд (index.html, app.js, style.css, favicon.ico)
+├── web\                — фронтенд (index.html, app.js, i18n.js, style.css, favicon.ico)
 ├── data\               — данные приложения (создаётся автоматически)
-│   ├── settings.json   — общие настройки (mixed-порт, DNS, авторизация)
+│   ├── settings.json   — общие настройки (mixed-порт, DNS, маршрутизация, авторизация)
 │   ├── geodata.json    — настройки скачивания geo-данных (ссылки, интервал)
-│   └── profiles\<имя>\ — профили: profile.json, config.json, access.log, error.log
+│   ├── subscriptions.json — подписки (ссылки, расписание)
+│   └── profiles\<имя>\ — профили: profile.json, config.json, логи, статистика
 ├── cmd\xraygoui\       — точка входа
 ├── cmd\distbuild\      — сборщик portable-дистрибутива
 └── internal\
     ├── config\         — хранилище + генерация конфигурации Xray
     ├── runner\         — запуск/остановка процесса Xray
     ├── proxy\          — системный прокси ОС (Windows: реестр HKCU)
-    ├── tester\         — проверка соединения (DNS, TCP, TLS, прокси)
+    ├── tester\         — проверка соединения (DNS, TCP, TLS, прокси) + тест скорости
     ├── xrayapi\        — минимальный gRPC-клиент stats API Xray
+    ├── geodata\        — скачивание и обновление geoip.dat / geosite.dat
+    ├── subscription\   — загрузка подписок и синхронизация по расписанию
     ├── xrayupdate\     — проверка релизов ядра Xray + установка/обновление
     ├── appupdate\      — проверка релизов xrayGOUI + обновление по команде
     ├── browser\        — открытие ссылок в браузере по умолчанию
     ├── tray\           — иконка в системном трее и контекстное меню
+    ├── version\        — встроенная версия приложения
     └── server\         — HTTP-сервер и REST API
 ```
 
@@ -211,6 +216,8 @@ git push origin main --tags
 | GET/POST | `/api/profiles` | список / создание профилей |
 | GET/PUT/DELETE | `/api/profiles/{name}` | чтение / обновление / удаление |
 | POST | `/api/profiles/import` | создать профиль из share-ссылки |
+| GET | `/api/profiles/{name}/fullconfig` | сгенерированный конфиг Xray (только чтение) |
+| POST | `/api/profiles/convert` | конвертация между формой и raw-outbound |
 | POST | `/api/start/{name}` | запустить Xray с профилем |
 | POST | `/api/stop`, `/api/restart` | остановка / перезапуск |
 | POST | `/api/test/{name}` | проверка соединения профиля (DNS, TCP, TLS, прокси) |
@@ -218,9 +225,15 @@ git push origin main --tags
 | POST/GET/DELETE | `/api/profiles/{name}/speedtest` | запуск / опрос / отмена теста скорости скачивания |
 | GET | `/api/logs?target=error\|access&profile=...&tail=N` | хвост лога |
 | GET/POST | `/api/systemproxy` | состояние / включение системного прокси |
-| GET/POST/PUT/DELETE | `/api/subscriptions` | управление подписками |
-| GET/POST | `/api/xrayupdate` | проверка / установка обновления ядра Xray |
-| GET/POST | `/api/appupdate` | проверка / установка обновления xrayGOUI |
+| GET/POST | `/api/subscriptions` | список / создание подписок |
+| PUT/DELETE | `/api/subscriptions/{id}` | изменение / удаление подписки |
+| POST | `/api/subscriptions/{id}/update` | синхронизировать подписку сейчас |
+| GET/PUT | `/api/geodata` | настройки geo-данных / состояние файлов |
+| POST | `/api/geodata/update` | скачать `geoip.dat` / `geosite.dat` сейчас |
+| GET | `/api/xrayupdate` | состояние ядра Xray и доступное обновление |
+| POST | `/api/xrayupdate/check`, `/api/xrayupdate/install` | проверка / установка обновления ядра Xray |
+| GET | `/api/appupdate` | состояние обновления xrayGOUI |
+| POST | `/api/appupdate/check`, `/api/appupdate/install` | проверка / установка обновления xrayGOUI |
 
 ## Лицензия
 

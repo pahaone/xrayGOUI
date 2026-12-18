@@ -76,7 +76,7 @@ When running the script locally, two parameters are available:
 ## Features
 
 - **Zero install** — a single portable folder; move it to any Windows PC and it keeps working. All data lives in `data\` next to the executable.
-- **Import from a link** — paste a `vless://`, `vmess://`, `trojan://` or `ss://` share link and the profile is created for you.
+- **Import from a link** — paste a `vless://`, `vmess://`, `trojan://`, `ss://` or `hysteria2://` share link and the profile is created for you.
 - **Subscriptions** — add a subscription URL (🔗) and profiles are imported and refreshed on a schedule.
 - **Routing rules** — the 🔀 dialog splits traffic per domain, `geosite.dat` / `geoip.dat` tag, IP/CIDR, port, protocol and network: block, send direct, or route through the proxy. Two presets (private IPs, BitTorrent) ship enabled.
 - **Live traffic stats & speed test** — per-profile uplink/downlink counters read straight from Xray's gRPC API, plus a built-in ⚡ download speed test through the running proxy.
@@ -90,7 +90,7 @@ When running the script locally, two parameters are available:
 <details>
 <summary>Under the hood</summary>
 
-- **Backend**: Go (standard library only, plus `golang.org/x/sys` for the Windows registry and `golang.org/x/net` for the HTTP/2 client of the Xray stats API).
+- **Backend**: Go (standard library, plus `golang.org/x/sys` for the Windows registry, `golang.org/x/net` for the HTTP/2 client of the Xray stats API, and `fyne.io/systray` + `github.com/godbus/dbus/v5` for the system tray on Windows/Linux).
 - **Frontend**: plain HTML/CSS/JS in the `web\` folder — served as-is, editable on the fly without rebuilding.
 - **Versioning**: semantic `MAJOR.MINOR.PATCH`; the app version and the Xray core version are shown as badges in the UI header and available via `xraygoui.exe -version` and `GET /api/status`. See [VERSIONING.md](VERSIONING.md).
 
@@ -114,6 +114,7 @@ xraygoui.exe -no-browser     — start without opening the browser
 xraygoui.exe -port 9000      — change the web interface port
 xraygoui.exe -root <folder>  — application root (defaults to the .exe folder)
 xraygoui.exe -data-dir <folder> — data folder (defaults to <root>\data)
+xraygoui.exe -version        — print the version and exit
 ```
 
 Web interface: <http://127.0.0.1:8899>
@@ -127,23 +128,27 @@ xrayGOUI\
 ├── xraygoui.exe        — the GUI (web server)
 ├── Xray\               — Xray binary (+ geoip.dat / geosite.dat, migrated to geodata\)
 ├── geodata\            — geoip.dat / geosite.dat (downloaded automatically)
-├── web\                — frontend (index.html, app.js, style.css, favicon.ico)
+├── web\                — frontend (index.html, app.js, i18n.js, style.css, favicon.ico)
 ├── data\               — application data (created automatically)
-│   ├── settings.json   — global settings (mixed port, DNS, auth)
+│   ├── settings.json   — global settings (mixed port, DNS, routing, auth)
 │   ├── geodata.json    — geo data download settings (URLs, interval)
-│   └── profiles\<name> — profiles: profile.json, config.json, access.log, error.log
+│   ├── subscriptions.json — subscriptions (URLs, schedule)
+│   └── profiles\<name> — profiles: profile.json, config.json, logs, stats
 ├── cmd\xraygoui\       — entry point
 ├── cmd\distbuild\      — portable distribution builder
 └── internal\
     ├── config\         — storage + Xray config generation
     ├── runner\         — starting/stopping the Xray process
     ├── proxy\          — OS system proxy (Windows: HKCU registry)
-    ├── tester\         — connection test (DNS, TCP, TLS, proxy)
+    ├── tester\         — connection test (DNS, TCP, TLS, proxy) + speed test
     ├── xrayapi\        — minimal gRPC client for the Xray stats API
+    ├── geodata\        — geoip.dat / geosite.dat download and refresh
+    ├── subscription\   — subscription fetching and scheduled sync
     ├── xrayupdate\     — Xray core release check + install/update
     ├── appupdate\      — xrayGOUI release check + update on demand
     ├── browser\        — opening URLs in the default browser
     ├── tray\           — system tray icon and context menu
+    ├── version\        — embedded application version
     └── server\         — HTTP server and REST API
 ```
 
@@ -211,6 +216,8 @@ The Xray core is not part of the repository: the workflow downloads the latest s
 | GET/POST | `/api/profiles` | list / create profiles |
 | GET/PUT/DELETE | `/api/profiles/{name}` | read / update / delete |
 | POST | `/api/profiles/import` | create a profile from a share link |
+| GET | `/api/profiles/{name}/fullconfig` | generated Xray config (read-only) |
+| POST | `/api/profiles/convert` | convert between the form spec and raw outbound |
 | POST | `/api/start/{name}` | start Xray with a profile |
 | POST | `/api/stop`, `/api/restart` | stop / restart |
 | POST | `/api/test/{name}` | test a profile's connection (DNS, TCP, TLS, proxy) |
@@ -218,9 +225,15 @@ The Xray core is not part of the repository: the workflow downloads the latest s
 | POST/GET/DELETE | `/api/profiles/{name}/speedtest` | start / poll / cancel the download speed test |
 | GET | `/api/logs?target=error\|access&profile=...&tail=N` | log tail |
 | GET/POST | `/api/systemproxy` | system proxy state / toggle |
-| GET/POST/PUT/DELETE | `/api/subscriptions` | subscription management |
-| GET/POST | `/api/xrayupdate` | Xray core update check / install |
-| GET/POST | `/api/appupdate` | xrayGOUI update check / install |
+| GET/POST | `/api/subscriptions` | list / create subscriptions |
+| PUT/DELETE | `/api/subscriptions/{id}` | update / delete a subscription |
+| POST | `/api/subscriptions/{id}/update` | sync a subscription now |
+| GET/PUT | `/api/geodata` | geo data settings / file state |
+| POST | `/api/geodata/update` | download `geoip.dat` / `geosite.dat` now |
+| GET | `/api/xrayupdate` | Xray core state and available update |
+| POST | `/api/xrayupdate/check`, `/api/xrayupdate/install` | check / install the Xray core update |
+| GET | `/api/appupdate` | xrayGOUI update state |
+| POST | `/api/appupdate/check`, `/api/appupdate/install` | check / install the xrayGOUI update |
 
 ## License
 
