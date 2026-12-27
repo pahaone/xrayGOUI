@@ -279,3 +279,87 @@ func TestSyncHysteriaQuicParams(t *testing.T) {
 		t.Errorf("brutalDown must be dropped for bbr: %v", qp)
 	}
 }
+
+// TestBuildServerSettingsFlat checks that all four classic protocols emit
+// the flat settings layout of Xray-core 26.x (no removed "vnext"/"servers"
+// nesting, no "alterId") and survive the spec round-trip.
+func TestBuildServerSettingsFlat(t *testing.T) {
+	cases := []struct {
+		spec OutboundSpec
+		want map[string]any
+	}{
+		{
+			spec: OutboundSpec{Protocol: "vless", Address: "example.com", Port: 443, ID: "user-id", Flow: "xtls-rprx-vision"},
+			want: map[string]any{"address": "example.com", "port": 443, "id": "user-id", "encryption": "none", "flow": "xtls-rprx-vision"},
+		},
+		{
+			spec: OutboundSpec{Protocol: "vmess", Address: "example.com", Port: 443, ID: "user-id"},
+			want: map[string]any{"address": "example.com", "port": 443, "id": "user-id", "security": "auto"},
+		},
+		{
+			spec: OutboundSpec{Protocol: "trojan", Address: "example.com", Port: 443, Password: "secret"},
+			want: map[string]any{"address": "example.com", "port": 443, "password": "secret"},
+		},
+		{
+			spec: OutboundSpec{Protocol: "shadowsocks", Address: "example.com", Port: 8388, Method: "aes-256-gcm", Password: "secret"},
+			want: map[string]any{"address": "example.com", "port": 8388, "method": "aes-256-gcm", "password": "secret"},
+		},
+	}
+	for _, c := range cases {
+		ob := XrayFromSpec(c.spec)
+		settings, _ := ob["settings"].(map[string]any)
+		if settings == nil {
+			t.Fatalf("%s: settings missing", c.spec.Protocol)
+		}
+		for _, removed := range []string{"vnext", "servers", "alterId"} {
+			if _, exists := settings[removed]; exists {
+				t.Errorf("%s: removed key %q emitted: %v", c.spec.Protocol, removed, settings)
+			}
+		}
+		for k, want := range c.want {
+			if settings[k] != want {
+				t.Errorf("%s: settings[%q] = %v, want %v", c.spec.Protocol, k, settings[k], want)
+			}
+		}
+		back := SpecFromXray(ob)
+		if back.Address != c.spec.Address || back.Port != c.spec.Port ||
+			back.ID != c.spec.ID || back.Flow != c.spec.Flow ||
+			back.Password != c.spec.Password || back.Method != c.spec.Method {
+			t.Errorf("%s: round-trip spec = %+v", c.spec.Protocol, back)
+		}
+		if port, ok := OutboundPort(ob); !ok || port != c.spec.Port {
+			t.Errorf("%s: OutboundPort = %d, %v", c.spec.Protocol, port, ok)
+		}
+	}
+}
+
+// TestSpecFromXrayLegacySettings checks that SpecFromXray still reads the
+// legacy nested "vnext"/"servers" layout of old stored outbounds.
+func TestSpecFromXrayLegacySettings(t *testing.T) {
+	legacyVless := map[string]any{
+		"protocol": "vless",
+		"settings": map[string]any{
+			"vnext": []any{map[string]any{
+				"address": "old.example.com", "port": float64(443),
+				"users": []any{map[string]any{"id": "old-id", "flow": "xtls-rprx-vision", "encryption": "none"}},
+			}},
+		},
+	}
+	s := SpecFromXray(legacyVless)
+	if s.Address != "old.example.com" || s.Port != 443 || s.ID != "old-id" || s.Flow != "xtls-rprx-vision" {
+		t.Errorf("legacy vless spec = %+v", s)
+	}
+	legacySS := map[string]any{
+		"protocol": "shadowsocks",
+		"settings": map[string]any{
+			"servers": []any{map[string]any{
+				"address": "old.example.com", "port": float64(8388),
+				"method": "aes-256-gcm", "password": "secret",
+			}},
+		},
+	}
+	s = SpecFromXray(legacySS)
+	if s.Address != "old.example.com" || s.Port != 8388 || s.Method != "aes-256-gcm" || s.Password != "secret" {
+		t.Errorf("legacy ss spec = %+v", s)
+	}
+}

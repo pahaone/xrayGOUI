@@ -534,3 +534,76 @@ func TestParseOutboundStripsRemovedFeatures(t *testing.T) {
 		t.Errorf("tlsSettings = %v", tls)
 	}
 }
+
+// TestParseShareLinkRealitySpxPqv checks that the reality share link
+// parameters spx and pqv map onto realitySettings.spiderX/mldsa65Verify
+// (share link standard XTLS/Xray-core#716) and are absent when not set.
+func TestParseShareLinkRealitySpxPqv(t *testing.T) {
+	// The example link carries spx=%2Fe59d094e23028cf.
+	_, ob, err := ParseShareLink(linkVlessXhttpReality)
+	if err != nil {
+		t.Fatalf("spx link: %v", err)
+	}
+	ss, _ := ob["streamSettings"].(map[string]any)
+	rs, _ := ss["realitySettings"].(map[string]any)
+	if rs["spiderX"] != "/e59d094e23028cf" {
+		t.Errorf("spiderX = %v, want /e59d094e23028cf", rs["spiderX"])
+	}
+	if _, exists := rs["mldsa65Verify"]; exists {
+		t.Errorf("mldsa65Verify must be absent without pqv: %v", rs)
+	}
+	// Both spx and pqv set.
+	_, ob, err = ParseShareLink("vless://uuid@example.com:443?security=reality&sni=example.com&pbk=pub&sid=ab&fp=chrome&spx=%2Fpath&pqv=keyvalue#t")
+	if err != nil {
+		t.Fatalf("spx+pqv link: %v", err)
+	}
+	ss, _ = ob["streamSettings"].(map[string]any)
+	rs, _ = ss["realitySettings"].(map[string]any)
+	if rs["spiderX"] != "/path" || rs["mldsa65Verify"] != "keyvalue" {
+		t.Errorf("realitySettings = %v", rs)
+	}
+}
+
+// TestParseOutboundFlattensLegacySettings checks that profiles saved with
+// the removed nested settings layout are migrated to the flat one on load:
+// the user/server fields move to the top level, "alterId" is dropped and
+// other settings keys survive.
+func TestParseOutboundFlattensLegacySettings(t *testing.T) {
+	ob := parseOutbound(json.RawMessage(`{"protocol":"vmess","settings":{"vnext":[{"address":"old.example.com","port":443,"users":[{"id":"old-id","alterId":0,"security":"auto"}]}],"multiplex":{"enabled":true}}}`))
+	if ob == nil {
+		t.Fatal("parseOutbound returned nil")
+	}
+	settings, _ := ob["settings"].(map[string]any)
+	if _, exists := settings["vnext"]; exists {
+		t.Errorf("vnext must be removed on load: %v", settings)
+	}
+	if settings["address"] != "old.example.com" || settings["id"] != "old-id" || settings["security"] != "auto" {
+		t.Errorf("flat settings = %v", settings)
+	}
+	if port, ok := OutboundPort(ob); !ok || port != 443 {
+		t.Errorf("OutboundPort = %d, %v", port, ok)
+	}
+	if _, exists := settings["alterId"]; exists {
+		t.Errorf("alterId must be dropped: %v", settings)
+	}
+	if _, exists := settings["multiplex"]; !exists {
+		t.Errorf("other settings keys must survive: %v", settings)
+	}
+
+	// Trojan legacy "servers" layout migrates the same way.
+	ob = parseOutbound(json.RawMessage(`{"protocol":"trojan","settings":{"servers":[{"address":"tr.example.com","port":443,"password":"secret"}]}}`))
+	settings, _ = ob["settings"].(map[string]any)
+	if _, exists := settings["servers"]; exists {
+		t.Errorf("servers must be removed on load: %v", settings)
+	}
+	if settings["address"] != "tr.example.com" || settings["password"] != "secret" {
+		t.Errorf("trojan flat settings = %v", settings)
+	}
+
+	// An already flat outbound is left untouched.
+	ob = parseOutbound(json.RawMessage(`{"protocol":"vless","settings":{"address":"flat.example.com","port":443,"id":"flat-id","encryption":"none"}}`))
+	settings, _ = ob["settings"].(map[string]any)
+	if settings["address"] != "flat.example.com" || settings["id"] != "flat-id" {
+		t.Errorf("flat settings changed: %v", settings)
+	}
+}

@@ -313,9 +313,10 @@ func buildStatsView(profile string, counters []namedStat) *statsView {
 			continue
 		}
 		row := byTag(list, parts[1])
-		if parts[3] == "uplink" {
+		switch parts[3] {
+		case "uplink":
 			row.Uplink = c.Value
-		} else if parts[3] == "downlink" {
+		case "downlink":
 			row.Downlink = c.Value
 		}
 	}

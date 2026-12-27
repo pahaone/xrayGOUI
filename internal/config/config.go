@@ -301,8 +301,9 @@ func parseOutbound(data json.RawMessage) map[string]any {
 		return nil
 	}
 	// Saved profiles may still carry fields removed from Xray-core
-	// (e.g. "allowInsecure"); sanitize them so the generated config loads.
-	stripRemovedFeatures(o)
+	// (e.g. "allowInsecure", the nested "vnext"/"servers" settings layout);
+	// sanitize them so the generated config loads.
+	NormalizeOutbound(o)
 	// Native Xray outbound: settings/streamSettings are present.
 	if _, ok := o["settings"]; ok {
 		return o
@@ -319,6 +320,73 @@ func parseOutbound(data json.RawMessage) map[string]any {
 		return XrayFromSpec(spec)
 	}
 	return o
+}
+
+// NormalizeOutbound sanitizes a raw Xray outbound object in place: it strips
+// the fields removed from Xray-core and migrates the legacy nested settings
+// layout ("vnext"/"servers") to the flat one. It is called on profile load
+// and on the raw-outbound API paths so that no removed field reaches Xray.
+func NormalizeOutbound(o map[string]any) map[string]any {
+	if o == nil {
+		return nil
+	}
+	stripRemovedFeatures(o)
+	flattenLegacySettings(o)
+	return o
+}
+
+// flattenLegacySettings migrates the removed nested settings layout of
+// Xray-core 26.x (vless/vmess "settings.vnext", trojan/shadowsocks
+// "settings.servers") to the flat one: address/port and the first user's
+// (server's) fields move to the top level of settings. The removed "alterId"
+// field is dropped; other settings keys (multiplex, ...) are preserved and
+// existing flat keys win over the legacy ones.
+func flattenLegacySettings(o map[string]any) {
+	settings, _ := o["settings"].(map[string]any)
+	if settings == nil {
+		return
+	}
+	var key string
+	switch OutboundProtocol(o) {
+	case "vless", "vmess":
+		key = "vnext"
+	case "trojan", "shadowsocks":
+		key = "servers"
+	default:
+		return
+	}
+	srv := firstMap(settings, key)
+	if srv == nil {
+		return
+	}
+	delete(settings, key)
+	move := func(k string, v any) {
+		if k == "alterId" { // removed from Xray-core (VMess AEAD only)
+			return
+		}
+		if _, exists := settings[k]; !exists {
+			settings[k] = v
+		}
+	}
+	for _, k := range []string{"address", "port"} {
+		if v, ok := srv[k]; ok {
+			move(k, v)
+		}
+	}
+	if key == "vnext" {
+		if user := firstMap(srv, "users"); user != nil {
+			for k, v := range user {
+				move(k, v)
+			}
+		}
+	} else {
+		for k, v := range srv {
+			if k == "address" || k == "port" {
+				continue
+			}
+			move(k, v)
+		}
+	}
 }
 
 // removedFeatureKeys lists fields removed from Xray-core 26.x; their presence

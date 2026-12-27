@@ -13,9 +13,9 @@ import (
 // ParseShareLink parses an Xray share link (vless://, vmess://, trojan://,
 // ss://, hysteria2://) and returns the suggested profile name (taken from the
 // link fragment, may be empty) and the raw Xray outbound object. Link
-// parameters that have no counterpart in the Xray configuration (like spx or
-// support-x25519mlkem768) are ignored; ech/pcs/vcn follow the share link
-// standard (XTLS/Xray-core discussion #716).
+// parameters that have no counterpart in the Xray configuration (like
+// support-x25519mlkem768) are ignored; ech/pcs/vcn/spx/pqv follow the share
+// link standard (XTLS/Xray-core discussion #716).
 func ParseShareLink(link string) (string, map[string]any, error) {
 	link = strings.TrimSpace(link)
 	if link == "" {
@@ -99,29 +99,27 @@ func parseUserPassLink(rest, protocol string) (map[string]any, error) {
 		}[protocol])
 	}
 
+	// Flat settings layout of Xray-core 26.x (the nested "vnext"/"servers"
+	// formats were removed and make Xray refuse to load the config).
 	var settings map[string]any
 	if protocol == "vless" {
-		user := map[string]any{"id": cred, "encryption": "none"}
+		settings = map[string]any{
+			"address":    addr,
+			"port":       port,
+			"id":         cred,
+			"encryption": "none",
+		}
 		if enc := q.Get("encryption"); enc != "" {
-			user["encryption"] = enc
+			settings["encryption"] = enc
 		}
 		if flow := q.Get("flow"); flow != "" {
-			user["flow"] = flow
-		}
-		settings = map[string]any{
-			"vnext": []any{map[string]any{
-				"address": addr,
-				"port":    port,
-				"users":   []any{user},
-			}},
+			settings["flow"] = flow
 		}
 	} else {
 		settings = map[string]any{
-			"servers": []any{map[string]any{
-				"address":  addr,
-				"port":     port,
-				"password": cred,
-			}},
+			"address":  addr,
+			"port":     port,
+			"password": cred,
 		}
 	}
 	return map[string]any{
@@ -132,10 +130,11 @@ func parseUserPassLink(rest, protocol string) (map[string]any, error) {
 }
 
 // buildLinkStreamSettings maps the common query parameters (type, security,
-// sni, fp, pbk, sid, alpn, ech, pcs, vcn, path, host, mode, extra,
+// sni, fp, pbk, sid, spx, pqv, alpn, ech, pcs, vcn, path, host, mode, extra,
 // serviceName) onto the Xray streamSettings object. Per the share link
 // standard (XTLS/Xray-core#716): ech → echConfigList,
-// pcs → pinnedPeerCertSha256, vcn → verifyPeerCertByName. "allowInsecure"
+// pcs → pinnedPeerCertSha256, vcn → verifyPeerCertByName,
+// spx → spiderX, pqv → mldsa65Verify. "allowInsecure"
 // was removed from Xray and its presence breaks config loading; it is
 // ignored — use pcs (certificate pinning) instead.
 func buildLinkStreamSettings(q url.Values) map[string]any {
@@ -169,12 +168,21 @@ func buildLinkStreamSettings(q url.Values) map[string]any {
 		ss["tlsSettings"] = tls
 	case "reality":
 		ss["security"] = "reality"
-		ss["realitySettings"] = map[string]any{
+		rs := map[string]any{
 			"serverName":  q.Get("sni"),
 			"publicKey":   q.Get("pbk"),
 			"shortId":     q.Get("sid"),
 			"fingerprint": q.Get("fp"),
 		}
+		// spx → spiderX (the spider path), pqv → mldsa65Verify (the
+		// ML-DSA-65 certificate verification key), share link standard.
+		if spx := q.Get("spx"); spx != "" {
+			rs["spiderX"] = spx
+		}
+		if pqv := q.Get("pqv"); pqv != "" {
+			rs["mldsa65Verify"] = pqv
+		}
+		ss["realitySettings"] = rs
 	default:
 		ss["security"] = "none"
 	}
@@ -233,27 +241,16 @@ func parseVmess(rest string) (map[string]any, error) {
 	if id == "" {
 		return nil, fmt.Errorf("в vmess-ссылке не задан user id")
 	}
-	alterId := 0
-	switch v := m["aid"].(type) {
-	case string:
-		alterId, _ = strconv.Atoi(v)
-	case float64:
-		alterId = int(v)
-	}
+	// "aid" (alterId) was removed from Xray-core and is ignored.
 	security := asString(m["scy"])
 	if security == "" {
 		security = "auto"
 	}
 	settings := map[string]any{
-		"vnext": []any{map[string]any{
-			"address": addr,
-			"port":    port,
-			"users": []any{map[string]any{
-				"id":       id,
-				"alterId":  alterId,
-				"security": security,
-			}},
-		}},
+		"address":  addr,
+		"port":     port,
+		"id":       id,
+		"security": security,
 	}
 
 	q := url.Values{}
@@ -312,13 +309,10 @@ func parseShadowsocks(rest string) (map[string]any, error) {
 		return nil, fmt.Errorf("в ss-ссылке не задан метод шифрования или пароль")
 	}
 	settings := map[string]any{
-		"servers": []any{map[string]any{
-			"address":  addr,
-			"port":     port,
-			"method":   method,
-			"password": password,
-			"level":    0,
-		}},
+		"address":  addr,
+		"port":     port,
+		"method":   method,
+		"password": password,
 	}
 	return map[string]any{
 		"protocol": "shadowsocks",

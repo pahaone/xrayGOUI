@@ -313,6 +313,9 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 	if ob == nil && body.Spec != nil {
 		ob = config.XrayFromSpec(*body.Spec)
 	}
+	// A raw outbound may carry the legacy nested settings layout or fields
+	// removed from Xray-core; normalize it before saving.
+	ob = config.NormalizeOutbound(ob)
 	if key, args := checkOutbound(ob); key != "" {
 		writeError(w, http.StatusBadRequest, key, args)
 		return
@@ -379,6 +382,9 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "err.badOutbound")
 		return
 	}
+	// A raw outbound may carry the legacy nested settings layout or fields
+	// removed from Xray-core; normalize it before saving.
+	ob = config.NormalizeOutbound(ob)
 	if key, args := checkOutbound(ob); key != "" {
 		writeError(w, http.StatusBadRequest, key, args)
 		return

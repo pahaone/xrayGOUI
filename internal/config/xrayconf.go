@@ -180,49 +180,42 @@ func buildProxyOutbound(o OutboundSpec) map[string]any {
 	}
 }
 
+// buildServerSettings emits the flat outbound settings layout of Xray-core
+// 26.x: address/port and the user fields live directly in "settings"; the
+// nested "vnext"/"servers" formats were removed (RemovedFeature) and make
+// Xray refuse to load the config.
 func buildServerSettings(o OutboundSpec) map[string]any {
 	switch o.Protocol {
 	case "vless":
-		user := map[string]any{"id": o.ID, "encryption": "none"}
+		s := map[string]any{
+			"address":    o.Address,
+			"port":       o.Port,
+			"id":         o.ID,
+			"encryption": "none",
+		}
 		if o.Flow != "" {
-			user["flow"] = o.Flow
+			s["flow"] = o.Flow
 		}
-		return map[string]any{
-			"vnext": []any{map[string]any{
-				"address": o.Address,
-				"port":    o.Port,
-				"users":   []any{user},
-			}},
-		}
+		return s
 	case "vmess":
 		return map[string]any{
-			"vnext": []any{map[string]any{
-				"address": o.Address,
-				"port":    o.Port,
-				"users": []any{map[string]any{
-					"id":       o.ID,
-					"alterId":  0,
-					"security": "auto",
-				}},
-			}},
+			"address":  o.Address,
+			"port":     o.Port,
+			"id":       o.ID,
+			"security": "auto",
 		}
 	case "trojan":
 		return map[string]any{
-			"servers": []any{map[string]any{
-				"address":  o.Address,
-				"port":     o.Port,
-				"password": o.Password,
-			}},
+			"address":  o.Address,
+			"port":     o.Port,
+			"password": o.Password,
 		}
 	case "shadowsocks":
 		return map[string]any{
-			"servers": []any{map[string]any{
-				"address":  o.Address,
-				"port":     o.Port,
-				"method":   o.Method,
-				"password": o.Password,
-				"level":    0,
-			}},
+			"address":  o.Address,
+			"port":     o.Port,
+			"method":   o.Method,
+			"password": o.Password,
 		}
 	case "hysteria":
 		// Hysteria2 (Xray-core 26.x): the server address and port live at
@@ -632,23 +625,41 @@ func SpecFromXray(o map[string]any) OutboundSpec {
 	settings, _ := o["settings"].(map[string]any)
 	switch s.Protocol {
 	case "vless", "vmess":
-		if srv := firstMap(settings, "vnext"); srv != nil {
-			s.Address = asString(srv["address"])
-			s.Port = asInt(srv["port"])
-			if user := firstMap(srv, "users"); user != nil {
-				s.ID = asString(user["id"])
-				if s.Protocol == "vless" {
-					s.Flow = asString(user["flow"])
+		// Flat settings (Xray-core 26.x); the legacy nested "vnext" layout
+		// is still accepted as a fallback for old stored outbounds.
+		s.Address = asString(settings["address"])
+		s.Port = asInt(settings["port"])
+		s.ID = asString(settings["id"])
+		if s.Protocol == "vless" {
+			s.Flow = asString(settings["flow"])
+		}
+		if s.Address == "" {
+			if srv := firstMap(settings, "vnext"); srv != nil {
+				s.Address = asString(srv["address"])
+				s.Port = asInt(srv["port"])
+				if user := firstMap(srv, "users"); user != nil {
+					s.ID = asString(user["id"])
+					if s.Protocol == "vless" {
+						s.Flow = asString(user["flow"])
+					}
 				}
 			}
 		}
 	case "trojan", "shadowsocks":
-		if srv := firstMap(settings, "servers"); srv != nil {
-			s.Address = asString(srv["address"])
-			s.Port = asInt(srv["port"])
-			s.Password = asString(srv["password"])
-			if s.Protocol == "shadowsocks" {
-				s.Method = asString(srv["method"])
+		s.Address = asString(settings["address"])
+		s.Port = asInt(settings["port"])
+		s.Password = asString(settings["password"])
+		if s.Protocol == "shadowsocks" {
+			s.Method = asString(settings["method"])
+		}
+		if s.Address == "" {
+			if srv := firstMap(settings, "servers"); srv != nil {
+				s.Address = asString(srv["address"])
+				s.Port = asInt(srv["port"])
+				s.Password = asString(srv["password"])
+				if s.Protocol == "shadowsocks" {
+					s.Method = asString(srv["method"])
+				}
 			}
 		}
 	case "hysteria":
