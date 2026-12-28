@@ -133,6 +133,7 @@ xrayGOUI\
 │   ├── settings.json   — общие настройки (mixed-порт, DNS, маршрутизация, авторизация)
 │   ├── geodata.json    — настройки скачивания geo-данных (ссылки, интервал)
 │   ├── subscriptions.json — подписки (ссылки, расписание)
+│   ├── xraygoui.log    — лог приложения (запуск, очистка осиротевших процессов, автостарт)
 │   └── profiles\<имя>\ — профили: profile.json, config.json, логи, статистика
 ├── cmd\xraygoui\       — точка входа
 ├── cmd\distbuild\      — сборщик portable-дистрибутива
@@ -210,7 +211,7 @@ git push origin main --tags
 
 | Метод | Путь | Назначение |
 |---|---|---|
-| GET | `/api/status` | состояние Xray, mixed-порт, системный прокси |
+| GET | `/api/status` | состояние Xray, mixed-порт, системный прокси, чужие процессы Xray на mixed-порту |
 | GET/PUT | `/api/settings` | общие настройки |
 | GET/PUT | `/api/routing` | правила маршрутизации (общие для всех профилей) |
 | GET/POST | `/api/profiles` | список / создание профилей |
@@ -218,7 +219,7 @@ git push origin main --tags
 | POST | `/api/profiles/import` | создать профиль из share-ссылки |
 | GET | `/api/profiles/{name}/fullconfig` | сгенерированный конфиг Xray (только чтение) |
 | POST | `/api/profiles/convert` | конвертация между формой и raw-outbound |
-| POST | `/api/start/{name}` | запустить Xray с профилем |
+| POST | `/api/start/{name}` | запустить Xray с профилем (если запущен другой профиль — он сначала останавливается) |
 | POST | `/api/stop`, `/api/restart` | остановка / перезапуск |
 | POST | `/api/test/{name}` | проверка соединения профиля (DNS, TCP, TLS, прокси) |
 | GET | `/api/profiles/{name}/stats` | счётчики трафика + последняя проверка соединения / тест скорости |

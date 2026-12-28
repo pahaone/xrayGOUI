@@ -41,6 +41,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		resp["appUpdateAvailable"] = ast.UpdateAvailable
 		resp["appLatestVersion"] = ast.LatestVersion
 	}
+	if fx := s.foreignXray(); len(fx) > 0 {
+		resp["foreignXray"] = fx
+	}
 	writeJSON(w, http.StatusOK, resp)
 }
 

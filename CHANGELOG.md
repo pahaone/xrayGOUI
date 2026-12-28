@@ -9,6 +9,31 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.30.2] - 2026-12-28
+
+### Fixed
+- `killProcess` was reported as unused on non-Windows platforms (e.g. `GOOS=darwin`): the helper is only called by the Windows orphan cleanup, so it moved from the shared `internal/runner/orphan.go` into `orphan_windows.go` (build tag `windows`). No behavior change on Windows.
+
+## [1.30.1] - 2026-12-28
+
+### Fixed
+- `internal/tray` failed to compile for `GOOS=darwin` with `CGO_ENABLED=0` (`undefined: systray.SetIcon/SetTitle/SetTooltip`): fyne.io/systray implements the macOS tray via cgo and exports no API without it. The systray loop is now confined to `tray_systray.go` (Windows/Linux/BSDs build tag); other platforms get a headless `runTray` fallback, so the package builds on every GOOS.
+
+## [1.30.0] - 2026-12-28
+
+### Added
+- Application log `data/xraygoui.log`: startup diagnostics (orphan cleanup, auto-start failures) are now persisted — the GUI build has no visible console. The file is opened per write, so it can be read while the application is running.
+- Foreign Xray detection: `xray.exe` processes started by other applications that listen on our mixed port are reported (never killed) — a warning banner in the web UI and a `foreignXray` field in `GET /api/status`.
+
+### Changed
+- Startup orphan cleanup hardened: an `xray.exe` started from another location but running a config from our `data/profiles` is recognized as ours and terminated (its profile is auto-resumed); kill failures are logged; a native Toolhelp32/`QueryFullProcessImageName` fallback works when PowerShell/WMI is unavailable (path-based matching only).
+- `Runner.Start` waits for the startup orphan cleanup to finish, so a manual profile start can no longer race the scan and fail on ports still held by an orphaned Xray.
+
+## [1.29.0] - 2026-12-28
+
+### Added
+- One-click profile switching: the Start button stays enabled when a profile other than the running one is selected; clicking it stops the current profile and starts the selected one (both in the UI and via `POST /api/start/{name}`). A dedicated tooltip and toast message indicate the switch.
+
 ## [1.28.5] - 2026-12-28
 
 ### Added

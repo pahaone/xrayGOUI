@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// handleStart launches Xray with the given profile.
+// handleStart launches Xray with the given profile. If another profile is
+// running, it is stopped first, so the UI can switch profiles in one click.
 func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	p, err := s.store.GetProfile(name)
@@ -28,6 +29,12 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfgPath := s.store.ProfileConfigPath(name)
+	// One-click profile switching: when Xray is running with a different
+	// profile, stop it first (same pause as handleRestart).
+	if cur := s.runner.CurrentProfile(); cur != "" && cur != name {
+		_ = s.runner.Stop()
+		time.Sleep(300 * time.Millisecond)
+	}
 	if err := s.runner.Start(name, cfgPath); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return

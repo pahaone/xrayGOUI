@@ -1,6 +1,32 @@
 package runner
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
+
+// TestStartWaitsForCleanup verifies that Start blocks until the startup
+// orphan cleanup is signalled: an orphaned Xray may still hold the ports.
+func TestStartWaitsForCleanup(t *testing.T) {
+	r := New("definitely-missing-xray.exe")
+	done := make(chan error, 1)
+	go func() { done <- r.Start("p", "config.json") }()
+	select {
+	case <-done:
+		t.Fatal("Start returned before CleanupDone was called")
+	case <-time.After(150 * time.Millisecond):
+	}
+	r.CleanupDone()
+	r.CleanupDone() // must be safe to call twice
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("Start with a missing executable must fail")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Start did not proceed after CleanupDone")
+	}
+}
 
 func TestParseXrayVersion(t *testing.T) {
 	tests := []struct {

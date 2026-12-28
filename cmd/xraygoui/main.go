@@ -28,6 +28,20 @@ import (
 	"xraygoui/internal/xrayupdate"
 )
 
+// appendWriter appends log lines to a file, opening it only for the duration
+// of each write: a permanently held handle would block readers on Windows.
+type appendWriter struct{ path string }
+
+func (w appendWriter) Write(p []byte) (int, error) {
+	f, err := os.OpenFile(w.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return len(p), nil // logging must never break the application
+	}
+	n, err := f.Write(p)
+	_ = f.Close()
+	return n, err
+}
+
 func main() {
 	var (
 		rootFlag  string
@@ -69,6 +83,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to create data folder: %v", err)
 	}
+	// The application runs without a console (-H=windowsgui), so os.Stderr
+	// is an invalid handle and writing to it fails — which would abort an
+	// io.MultiWriter before the file is reached. Log to data/xraygoui.log
+	// only; the file is opened and closed per write so it can be read (or
+	// tailed) while the application is running.
+	log.SetOutput(appendWriter{path: filepath.Join(dataDir, "xraygoui.log")})
 	settings, err := store.LoadSettings()
 	if err != nil {
 		log.Fatalf("failed to load settings: %v", err)
@@ -179,11 +199,14 @@ func main() {
 		// A previous instance may have been killed without stopping Xray
 		// (e.g. via the Task Manager), leaving an orphan xray.exe that keeps
 		// holding the ports and makes a new Xray fail to start. Terminate the
-		// leftovers and remember the profiles they served.
-		orphanConfigs, err := runner.KillOrphanXray(xrayExe)
+		// leftovers and remember the profiles they served. Runner.Start
+		// waits for CleanupDone, so a manual start cannot race this scan.
+		scan, err := runner.KillOrphanXray(xrayExe, dataDir, settings.MixedPort)
+		rn.CleanupDone()
 		if err != nil {
 			log.Printf("xrayGOUI: failed to check for orphaned Xray processes: %v", err)
 		}
+		srv.SetForeignXray(scan.Foreign)
 		// The marker remembers the profile running at the previous shutdown
 		// (see SaveLastProfile in the OnExit callback below). It is consumed
 		// on start: if the profile is stopped manually later, the next
@@ -198,7 +221,7 @@ func main() {
 		// Without a marker, fall back to the profile an orphan process was
 		// serving: its generated config.json path reveals the profile folder.
 		if resume == "" {
-			for _, cfg := range orphanConfigs {
+			for _, cfg := range scan.Configs {
 				if name := config.ProfileNameOfConfig(cfg); name != "" && store.ProfileExists(name) {
 					resume = name
 					break

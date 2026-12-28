@@ -35,10 +35,28 @@ type Runner struct {
 	verMu       sync.Mutex
 	xrayVersion string    // cached result of the "xray version" detection
 	verAttempt  time.Time // last failed detection attempt (throttling)
+
+	// cleanupDone is closed when the startup orphan cleanup finishes;
+	// Start waits for it so a manual start cannot race the cleanup and
+	// fail on the ports an orphaned Xray still holds.
+	cleanupOnce sync.Once
+	cleanupDone chan struct{}
 }
 
 // New creates a Runner for the given Xray executable.
-func New(exe string) *Runner { return &Runner{exe: exe} }
+func New(exe string) *Runner {
+	return &Runner{exe: exe, cleanupDone: make(chan struct{})}
+}
+
+// CleanupDone releases Start calls waiting for the startup orphan cleanup.
+// It must be called exactly once after KillOrphanXray returns (safe to call
+// again — only the first call has an effect).
+func (r *Runner) CleanupDone() { r.cleanupOnce.Do(func() { close(r.cleanupDone) }) }
+
+// cleanupWaitTimeout bounds how long Start waits for the startup orphan
+// cleanup: it is longer than the scan's own timeouts so a hung scan cannot
+// block profile starts forever.
+const cleanupWaitTimeout = 2*orphanQueryTimeout + 5*time.Second
 
 // SetAssetDir sets the folder with the geo data files (geoip.dat /
 // geosite.dat). Xray receives it via the xray.location.asset environment
@@ -60,6 +78,12 @@ func (r *Runner) ResetVersionCache() {
 
 // Start launches Xray with the given configuration file.
 func (r *Runner) Start(profile, configPath string) error {
+	// Wait for the startup orphan cleanup before taking the lock: an
+	// orphaned Xray from a previous instance may still hold the ports.
+	select {
+	case <-r.cleanupDone:
+	case <-time.After(cleanupWaitTimeout):
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.cmd != nil {

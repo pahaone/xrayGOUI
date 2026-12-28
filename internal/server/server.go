@@ -31,6 +31,11 @@ type Server struct {
 	// self-update helper was started); set by main.
 	appQuit func()
 
+	// foreignMu guards foreign: xray.exe processes of other applications
+	// that occupied our mixed port at startup (found by the orphan scan).
+	foreignMu sync.Mutex
+	foreign   []runner.ForeignXray
+
 	// connCheckMu serializes the background connection checks started
 	// after a profile (re)start (see conncheck.go).
 	connCheckMu sync.Mutex
@@ -55,6 +60,23 @@ type Server struct {
 // gracefully (used by the self-update flow after the helper is started).
 func (s *Server) SetAppQuit(fn func()) {
 	s.appQuit = fn
+}
+
+// SetForeignXray records the foreign xray.exe processes found by the startup
+// orphan scan (other applications listening on our mixed port). They are
+// exposed via /api/status so the web UI can warn about the port conflict.
+func (s *Server) SetForeignXray(list []runner.ForeignXray) {
+	s.foreignMu.Lock()
+	defer s.foreignMu.Unlock()
+	s.foreign = list
+}
+
+// foreignXray returns the recorded foreign processes (nil when there are
+// none).
+func (s *Server) foreignXray() []runner.ForeignXray {
+	s.foreignMu.Lock()
+	defer s.foreignMu.Unlock()
+	return s.foreign
 }
 
 // New creates the server and starts the subscription background updater.

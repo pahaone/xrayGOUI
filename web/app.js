@@ -99,11 +99,32 @@ async function refreshStatus() {
     text.textContent = run.lastExit ? I18N.t('status.exitedWithError') : I18N.t('status.stopped');
   }
   $('#mixed-info').textContent = I18N.t('status.mixedInfo', { listen: st.mixed.listen, port: st.mixed.port });
+  renderForeignWarning(st);
   $('#sysproxy').checked = st.systemProxy.enabled;
-  $('#btn-start').disabled = run.running || !state.current;
+  // The Start button stays enabled when a different profile is selected,
+  // so the user can switch to it with a single click.
+  const switching = run.running && !!state.current && run.profile !== state.current.name;
+  $('#btn-start').disabled = !state.current || (run.running && !switching);
+  $('#btn-start').title = I18N.t(switching ? 'btn.start.switch.title' : 'btn.start.title');
   $('#btn-stop').disabled = !run.running;
   $('#btn-restart').disabled = !run.running;
   renderProfiles();
+}
+
+// The startup orphan scan reports foreign xray.exe processes (other
+// applications) that occupy our mixed port; they are never killed, so the
+// user is warned that a profile start will fail until the port is freed.
+function renderForeignWarning(st) {
+  const el = $('#foreign-warning');
+  const list = st.foreignXray || [];
+  if (!list.length) {
+    el.classList.add('hidden');
+    el.textContent = '';
+    return;
+  }
+  const parts = list.map((f) => I18N.t('foreign.process', { pid: f.pid, path: f.path || '?' }));
+  el.textContent = I18N.t('foreign.warning', { port: st.mixed.port, processes: parts.join('; ') });
+  el.classList.remove('hidden');
 }
 
 // ---------- profiles ----------
@@ -1186,9 +1207,10 @@ function renderSpeedtest(res) {
 
 async function startSelected() {
   if (!state.current) { toast(I18N.t('toast.needProfile'), true); return; }
+  const switching = state.status.running && state.status.profile !== state.current.name;
   try {
     await postJSON('/start/' + encodeURIComponent(state.current.name), {});
-    toast(I18N.t('toast.xrayStarted'));
+    toast(switching ? I18N.t('toast.xraySwitched', { profile: state.current.name }) : I18N.t('toast.xrayStarted'));
   } catch (e) { toast(e.message, true); }
   refreshStatus();
 }

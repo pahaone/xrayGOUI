@@ -133,6 +133,7 @@ xrayGOUI\
 │   ├── settings.json   — global settings (mixed port, DNS, routing, auth)
 │   ├── geodata.json    — geo data download settings (URLs, interval)
 │   ├── subscriptions.json — subscriptions (URLs, schedule)
+│   ├── xraygoui.log    — application log (startup, orphan cleanup, auto-start)
 │   └── profiles\<name> — profiles: profile.json, config.json, logs, stats
 ├── cmd\xraygoui\       — entry point
 ├── cmd\distbuild\      — portable distribution builder
@@ -210,7 +211,7 @@ The Xray core is not part of the repository: the workflow downloads the latest s
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/status` | Xray status, mixed port, system proxy |
+| GET | `/api/status` | Xray status, mixed port, system proxy, foreign Xray processes on the mixed port |
 | GET/PUT | `/api/settings` | global settings |
 | GET/PUT | `/api/routing` | routing rules (shared by all profiles) |
 | GET/POST | `/api/profiles` | list / create profiles |
@@ -218,7 +219,7 @@ The Xray core is not part of the repository: the workflow downloads the latest s
 | POST | `/api/profiles/import` | create a profile from a share link |
 | GET | `/api/profiles/{name}/fullconfig` | generated Xray config (read-only) |
 | POST | `/api/profiles/convert` | convert between the form spec and raw outbound |
-| POST | `/api/start/{name}` | start Xray with a profile |
+| POST | `/api/start/{name}` | start Xray with a profile (stops the running one first if it is a different profile) |
 | POST | `/api/stop`, `/api/restart` | stop / restart |
 | POST | `/api/test/{name}` | test a profile's connection (DNS, TCP, TLS, proxy) |
 | GET | `/api/profiles/{name}/stats` | traffic counters + last connection check / speed test |

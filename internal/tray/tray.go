@@ -7,17 +7,18 @@
 // server, SSH session, container) the tray is skipped: the application
 // still runs and serves the web UI, and Run waits for Quit so the process
 // can be shut down gracefully by a signal.
+//
+// The tray loop itself lives in tray_systray.go and is compiled only for
+// the platforms fyne.io/systray supports without cgo (Windows, Linux and
+// the BSDs). On every other platform (e.g. macOS, where systray requires
+// cgo and exports no API with CGO_ENABLED=0) tray_headless.go provides a
+// headless runTray, so the package builds and runs everywhere.
 package tray
 
 import (
 	_ "embed"
 	"log"
-	"runtime"
 	"sync"
-
-	"fyne.io/systray"
-
-	"xraygoui/internal/browser"
 )
 
 // iconData is the tray icon (32×32 ICO, embedded into the binary). Windows
@@ -89,23 +90,12 @@ func run(opts Options, withTray bool) {
 		return
 	}
 
-	// A broken tray environment must not prevent the application from
-	// shutting down cleanly: if fyne.io/systray panics (e.g. its DBus
-	// connection disappears before the loop stops), the exit hook still
-	// runs and Run returns normally.
-	defer func() {
-		if r := recover(); r != nil {
-			log.Printf("xrayGOUI: tray loop stopped unexpectedly: %v", r)
-			exit()
-		}
-	}()
-
-	systray.Run(onReady(opts), exit)
+	runTray(opts, exit)
 }
 
 // runHeadless waits for Quit and performs the cleanup without a tray icon.
 func runHeadless(opts Options) {
-	log.Printf("xrayGOUI: system tray is unavailable (no desktop session bus) — running headless; stop the process (Ctrl+C / SIGTERM) to exit")
+	log.Printf("xrayGOUI: system tray is unavailable (unsupported platform or no desktop session bus) — running headless; stop the process (Ctrl+C / SIGTERM) to exit")
 	if opts.Quit == nil {
 		log.Printf("xrayGOUI: no quit channel provided — exiting")
 		return
@@ -113,31 +103,5 @@ func runHeadless(opts Options) {
 	<-opts.Quit
 	if opts.OnExit != nil {
 		opts.OnExit()
-	}
-}
-
-func onReady(opts Options) func() {
-	icon := iconFor(runtime.GOOS)
-	return func() {
-		systray.SetIcon(icon)
-		systray.SetTitle("xrayGOUI")
-		systray.SetTooltip(opts.Tooltip)
-		mOpen := systray.AddMenuItem("Открыть интерфейс", "Открыть веб-интерфейс в браузере")
-		systray.AddSeparator()
-		mQuit := systray.AddMenuItem("Завершить", "Остановить Xray и закрыть приложение")
-		go func() {
-			for {
-				select {
-				case <-mOpen.ClickedCh:
-					browser.Open(opts.OpenURL)
-				case <-mQuit.ClickedCh:
-					systray.Quit()
-					return
-				case <-opts.Quit:
-					systray.Quit()
-					return
-				}
-			}
-		}()
 	}
 }
