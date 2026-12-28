@@ -333,6 +333,49 @@ func TestBuildServerSettingsFlat(t *testing.T) {
 	}
 }
 
+// TestVlessFlowTransportConflict checks that the XTLS Vision flow is dropped
+// for transports that cannot carry it (ws/grpc/xhttp) and kept for raw/tcp,
+// both in the form-generated outbound and in a stored raw outbound passed
+// through BuildXrayConfig (the firstWS subscription bug).
+func TestVlessFlowTransportConflict(t *testing.T) {
+	for _, network := range []string{"ws", "grpc", "xhttp"} {
+		ob := XrayFromSpec(OutboundSpec{
+			Protocol: "vless", Address: "example.com", Port: 443,
+			ID: "user-id", Flow: "xtls-rprx-vision", Network: network,
+		})
+		settings, _ := ob["settings"].(map[string]any)
+		if _, ok := settings["flow"]; ok {
+			t.Errorf("network %q: flow must be dropped, got %v", network, settings)
+		}
+	}
+	for _, network := range []string{"", "tcp", "raw"} {
+		ob := XrayFromSpec(OutboundSpec{
+			Protocol: "vless", Address: "example.com", Port: 443,
+			ID: "user-id", Flow: "xtls-rprx-vision", Network: network,
+		})
+		settings, _ := ob["settings"].(map[string]any)
+		if settings["flow"] != "xtls-rprx-vision" {
+			t.Errorf("network %q: flow must be kept, got %v", network, settings)
+		}
+	}
+	// A stored raw outbound (subscription) with flow+ws must be sanitized by
+	// BuildXrayConfig so the profile works without reimport.
+	p := &Profile{Name: "firstWS", Outbound: map[string]any{
+		"protocol": "vless",
+		"settings": map[string]any{
+			"address": "example.com", "port": 443, "id": "user-id",
+			"encryption": "none", "flow": "xtls-rprx-vision",
+		},
+		"streamSettings": map[string]any{"network": "ws", "security": "tls"},
+	}}
+	cfg := BuildXrayConfig(p, DefaultSettings(), "a.log", "e.log", 0)
+	proxy := cfg.Outbounds[0]
+	settings, _ := proxy["settings"].(map[string]any)
+	if _, ok := settings["flow"]; ok {
+		t.Errorf("BuildXrayConfig: flow must be stripped for ws, got %v", settings)
+	}
+}
+
 // TestSpecFromXrayLegacySettings checks that SpecFromXray still reads the
 // legacy nested "vnext"/"servers" layout of old stored outbounds.
 func TestSpecFromXrayLegacySettings(t *testing.T) {

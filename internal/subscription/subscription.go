@@ -430,8 +430,8 @@ func shareLinkLines(s string) []string {
 }
 
 // applyLinks synchronizes the parsed links into profiles:
-//   - a link whose remote name matches a managed profile updates it when the
-//     outbound changed;
+//   - a link whose remote name matches a managed profile overwrites it when
+//     the stored outbound differs from the link (manual edits are reverted);
 //   - a new link creates a profile (a name collision gets a numeric suffix);
 //   - a managed profile whose link disappeared from the subscription is
 //     deleted (the running profile is skipped).
@@ -477,7 +477,17 @@ func (m *Manager) applyLinks(sub *Subscription, links []string) error {
 		}
 		hash := outboundHash(ob)
 		if profileName != "" {
-			if src.Hash != hash {
+			// The subscription is the source of truth: overwrite the profile
+			// whenever its current outbound differs from the link, even when
+			// the link itself did not change since the last sync, so manual
+			// edits do not survive an update. An unchanged profile is not
+			// rewritten so the running Xray is not restarted on every sync.
+			changed := src.Hash != hash
+			if !changed {
+				cur, err := m.store.GetProfile(profileName)
+				changed = err != nil || cur == nil || outboundHash(cur.Outbound) != hash
+			}
+			if changed {
 				p := &config.Profile{Name: profileName, Outbound: ob}
 				if err := m.store.SaveProfile(p); err != nil {
 					return err

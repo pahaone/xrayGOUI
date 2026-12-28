@@ -258,3 +258,48 @@ func TestDeleteRemovesProfiles(t *testing.T) {
 		t.Fatalf("expected os.ErrNotExist, got %v", err)
 	}
 }
+
+func TestSyncOverwritesManualEdits(t *testing.T) {
+	store := newFakeStore(t)
+	mgr := NewManager(t.TempDir(), store)
+
+	link := "vless://11111111-1111-1111-1111-111111111111@host:443?security=tls&type=tcp#manual"
+	body := base64.StdEncoding.EncodeToString([]byte(link))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	sub, err := mgr.Add(AddInput{URL: srv.URL, Name: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, want, err := config.ParseShareLink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate a manual edit of the managed profile.
+	settings := store.profiles["manual"]["settings"].(map[string]any)
+	settings["port"] = 9999
+	changed := 0
+	mgr.OnProfileChanged = func(string) { changed++ }
+
+	// The link did not change, but the update must revert the manual edit.
+	sub = mgr.Sync(sub.ID)
+	if !sub.LastUpdate.OK {
+		t.Fatalf("sync failed: %s", sub.LastUpdate.Error)
+	}
+	if outboundHash(store.profiles["manual"]) != outboundHash(want) {
+		t.Fatal("manual edits must be overwritten by the subscription update")
+	}
+	if changed != 1 {
+		t.Fatalf("expected one OnProfileChanged call, got %d", changed)
+	}
+
+	// An unchanged profile must not be rewritten on the next sync.
+	mgr.Sync(sub.ID)
+	if changed != 1 {
+		t.Fatalf("an unchanged profile must not be rewritten, calls: %d", changed)
+	}
+}

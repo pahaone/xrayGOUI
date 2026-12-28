@@ -112,7 +112,7 @@ func parseUserPassLink(rest, protocol string) (map[string]any, error) {
 		if enc := q.Get("encryption"); enc != "" {
 			settings["encryption"] = enc
 		}
-		if flow := q.Get("flow"); flow != "" {
+		if flow := q.Get("flow"); flow != "" && vlessFlowAllowed(q.Get("type")) {
 			settings["flow"] = flow
 		}
 	} else {

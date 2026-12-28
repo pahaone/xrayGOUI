@@ -105,7 +105,13 @@ func BuildXrayConfig(p *Profile, st *Settings, accessLog, errorLog string, stats
 	if proto := OutboundProtocol(p.Outbound); proto != "" && proto != "direct" {
 		// The raw outbound is used as-is; the "proxy" tag is added only when
 		// the user did not set one of their own.
-		outbounds = append(outbounds, MergeOutbound(p.Outbound, map[string]any{"tag": "proxy"}))
+		ob := MergeOutbound(p.Outbound, map[string]any{"tag": "proxy"})
+		// XTLS Vision (flow) only works over raw/tcp with TLS/REALITY; a
+		// subscription may carry flow alongside ws/grpc/xhttp, which Xray
+		// rejects ("XTLS only supports TLS and REALITY directly for now.").
+		// Strip the conflicting flow so stored profiles work without reimport.
+		sanitizeVlessFlow(ob)
+		outbounds = append(outbounds, ob)
 	}
 	// The auxiliary "direct" outbound (freedom), available for routing.
 	outbounds = append(outbounds, map[string]any{
@@ -171,6 +177,29 @@ func BuildXrayConfig(p *Profile, st *Settings, accessLog, errorLog string, stats
 	return cfg
 }
 
+// vlessFlowAllowed reports whether the XTLS Vision flow is valid for the
+// transport: Xray only supports it over raw/tcp (with TLS/REALITY), not over
+// ws/grpc/xhttp/hysteria. An empty network means the default tcp.
+func vlessFlowAllowed(network string) bool {
+	return network == "" || network == "tcp" || network == "raw"
+}
+
+// sanitizeVlessFlow removes settings.flow from a raw VLESS outbound when the
+// transport cannot carry XTLS Vision, so a subscription that pairs flow with
+// ws/grpc/xhttp does not produce a config Xray refuses to dial.
+func sanitizeVlessFlow(ob map[string]any) {
+	if OutboundProtocol(ob) != "vless" {
+		return
+	}
+	ss, _ := ob["streamSettings"].(map[string]any)
+	if vlessFlowAllowed(asString(ss["network"])) {
+		return
+	}
+	if settings, _ := ob["settings"].(map[string]any); settings != nil {
+		delete(settings, "flow")
+	}
+}
+
 func buildProxyOutbound(o OutboundSpec) map[string]any {
 	return map[string]any{
 		"tag":            "proxy",
@@ -193,7 +222,7 @@ func buildServerSettings(o OutboundSpec) map[string]any {
 			"id":         o.ID,
 			"encryption": "none",
 		}
-		if o.Flow != "" {
+		if o.Flow != "" && vlessFlowAllowed(o.Network) {
 			s["flow"] = o.Flow
 		}
 		return s

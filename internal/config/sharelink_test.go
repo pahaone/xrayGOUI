@@ -607,3 +607,27 @@ func TestParseOutboundFlattensLegacySettings(t *testing.T) {
 		t.Errorf("flat settings changed: %v", settings)
 	}
 }
+
+// TestParseShareLinkVlessFlowTransport checks that a vless share link keeps
+// flow only for raw/tcp and drops it for ws (the firstWS subscription bug:
+// flow=xtls-rprx-vision paired with type=ws makes Xray refuse to dial).
+func TestParseShareLinkVlessFlowTransport(t *testing.T) {
+	ws := "vless://7f64f62d-d3cb-4abc-81b8-2edd361978c1@first.psyching.net:13311?encryption=none&flow=xtls-rprx-vision&security=tls&sni=first.psyching.net&type=ws&path=%2FconStream3#firstWS"
+	_, ob, err := ParseShareLink(ws)
+	if err != nil {
+		t.Fatalf("ParseShareLink(ws): %v", err)
+	}
+	settings, _ := ob["settings"].(map[string]any)
+	if _, ok := settings["flow"]; ok {
+		t.Errorf("ws link: flow must be dropped, got %v", settings)
+	}
+	tcp := "vless://7f64f62d-d3cb-4abc-81b8-2edd361978c1@deep.psyching.net:17185?encryption=none&flow=xtls-rprx-vision&security=reality&sni=deep.psyching.net&type=tcp#deepVLESS"
+	_, ob, err = ParseShareLink(tcp)
+	if err != nil {
+		t.Fatalf("ParseShareLink(tcp): %v", err)
+	}
+	settings, _ = ob["settings"].(map[string]any)
+	if settings["flow"] != "xtls-rprx-vision" {
+		t.Errorf("tcp link: flow must be kept, got %v", settings)
+	}
+}
