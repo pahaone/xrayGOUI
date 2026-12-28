@@ -1,0 +1,208 @@
+# Changelog
+
+All notable changes to xrayGOUI are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+Every version bump (`bump_version.ps1`) must add an entry here. The release
+workflow extracts the section matching `internal/version/VERSION` and uses it
+as the GitHub Release description.
+
+## [1.28.5] - 2026-12-28
+
+### Added
+- `CHANGELOG.md` (Keep a Changelog format) with the full version history reconstructed from git; maintaining it is now required by the project rules and `VERSIONING.md`.
+- Release workflow: the GitHub Release description is taken from the matching `CHANGELOG.md` section (missing section fails the release job); existing releases get their notes updated too.
+
+## [1.28.4] - 2026-12-28
+
+### Fixed
+- Strip VLESS XTLS flow (`xtls-rprx-vision`) on ws/grpc/xhttp transports when importing share links and when storing raw outbounds.
+- Subscription sync now overwrites manually edited profiles to match the subscription link.
+
+## [1.28.2] - 2026-12-28
+
+### Changed
+- Migrated to the flat Xray-core 26.x settings layout (dropped `vnext`/`servers` and `alterId`); legacy outbounds are normalized on load and via the raw-outbound API.
+
+### Added
+- Share links: `spx`/`pqv` parameter support.
+
+## [1.27.7] - 2026-12-18
+
+### Changed
+- README (EN/RU) synced with the code: hysteria2 import, `-version` flag, data layout, packages, REST API.
+
+## [1.27.6] - 2026-12-18
+
+### Changed
+- Versioning docs: require meaningful commit messages after a version bump.
+
+## [1.27.5] - 2026-12-18
+
+### Changed
+- Maintenance version bump.
+
+## [1.27.3] - 2026-12-18
+
+### Changed
+- Release workflow publishes the GitHub Release automatically after a successful manual run (`create_release` defaults to true; false skips publishing).
+
+## [1.27.2] - 2026-12-18
+
+### Fixed
+- CI: use Expand-Archive on Windows runners; platform-aware tests (Linux case-sensitive paths, BinaryName, negative duration guard, skip self-update on unsupported platforms).
+
+## [1.27.1] - 2026-12-18
+
+### Added
+- GitHub Actions release workflow (Windows/Linux x64) with asset naming and `.sha256` checksums; cross-platform distbuild.
+- Linux tray via DBus with headless fallback; graceful shutdown.
+
+## [1.25.0] - 2026-12-18
+
+### Added
+- Hysteria2 QUIC congestion control (`finalmask.quicParams`): Congestion (reno/bbr/brutal/force-brutal) and BrutalUp/BrutalDown fields with Xray Bandwidth validation, config round-trip, raw outbound validation, form UI, RU/EN i18n and tests.
+
+## [1.24.4] - 2026-12-18
+
+### Added
+- Application icon embedded into `xraygoui.exe` (Windows resource generated from `internal/tray/icon.ico` with rsrc).
+
+## [1.24.3] - 2026-12-17
+
+### Changed
+- README (EN/RU): `irm ... | iex` install command; install.ps1 docs updated.
+
+## [1.24.2] - 2026-12-17
+
+### Changed
+- Maintenance version bump.
+
+## [1.24.1] - 2026-12-17
+
+### Fixed
+- Routing UI: emit explicit `domain:`/`full:` prefixes for domain fields (bare entries matched as substrings in Xray); keep already-prefixed conditions on round-trip; hint clarifies AND semantics inside one rule (OR needs separate rules).
+
+## [1.24.0] - 2026-12-17
+
+### Added
+- Built-in xrayGOUI updater: daily GitHub release check (`/api/appupdate`, `/api/status`), manual update from the version badge dialog with SHA256 verification, safe extraction, helper-based file replacement keeping `data/` and geodata, graceful restart and page reload.
+
+## [1.23.2] - 2026-12-17
+
+### Fixed
+- install.ps1: default installation folder is the current PowerShell directory instead of the script folder (the script is often run from `%TEMP%`).
+
+## [1.23.1] - 2026-12-17
+
+### Added
+- One-command installer/updater `install.ps1`: resolves the latest GitHub release, verifies the archive SHA256, stops running processes and replaces files while preserving data and geodata, then starts the app.
+
+### Changed
+- README (EN/RU): Defender-friendly install command (`irm -OutFile` + execute) instead of `irm | iex`.
+
+## [1.22.5] - 2026-12-16
+
+### Changed
+- SEO: README H1 carries the primary keywords; GitHub About description strengthened with protocol keywords.
+
+## [1.22.4] - 2026-12-16
+
+### Changed
+- README (EN/RU) rewritten for end users: badges, Quick Start, supported protocols above the fold, screenshots (`docs/screens`), collapsible "Under the hood" section, extended REST API table.
+
+## [1.22.3] - 2026-12-16
+
+### Added
+- Apache License 2.0.
+
+### Changed
+- README (EN/RU) points at the Releases page for the ready-to-run portable bundle; GitHub topics added.
+
+## [1.22.2] - 2026-12-16
+
+### Fixed
+- CSP inline-handler violation in the web UI: removed inline `onsubmit` attributes (single submit listener in `init()`) and the inline progress-bar `style` (width set via CSSOM).
+
+## [1.22.1] - 2026-12-15
+
+### Added
+- Security middleware protecting the local API against CSRF and DNS rebinding: loopback Host check, Origin/Sec-Fetch-Site validation for mutations, CSP / X-Frame-Options / nosniff / Referrer-Policy headers; tests and README security section.
+
+## [1.22.0] - 2026-12-15
+
+### Added
+- Download speed test with configurable URL (`Settings.SpeedtestURL`, default Cloudflare): latency and download speed through the running profile's proxy, async job API `/api/profiles/{name}/speedtest` with progress polling and cancel, result persisted to `speedtest.json`, UI in the stats tab.
+
+## [1.20.3] - 2026-12-14
+
+### Changed
+- Xray stats queried directly over gRPC (new `internal/xrayapi` minimal client, no grpc-go dependency); `xray api statsquery` subprocess kept as fallback; 2s result cache and throttled `stats.json` writes.
+
+## [1.20.1] - 2026-12-14
+
+### Changed
+- Xray core update UI reworked: dedicated window opened from the Xray version badge in the header (missing-core warning, new-release mark); background check once a day; `/api/status` exposes `xrayInstalled` and `xrayUpdateAvailable`.
+
+## [1.19.0] - 2026-12-14
+
+### Added
+- Xray core updater (`internal/xrayupdate`): background GitHub release checks and on-demand install/update of `Xray\xray.exe` from the settings dialog.
+
+### Changed
+- Missing `xray.exe` is no longer a fatal startup error — the core can be downloaded from the UI.
+
+## [1.18.2] - 2026-12-14
+
+### Changed
+- All log messages translated to English.
+
+## [1.18.0] - 2026-12-14
+
+### Added
+- Per-profile traffic statistics tab (Xray stats API, stable cached stats port, counters persisted to `stats.json` with stale display); full config viewer endpoint `/api/profiles/{name}/fullconfig`.
+- Automatic connection check on profile start/restart, persisted to `conncheck.json` and shown in the stats tab.
+- Auto-resume of the profile running at the previous shutdown; orphaned `xray.exe` processes killed at startup.
+
+## [1.12.5] - 2026-12-14
+
+### Added
+- System tray support (Open UI / Exit that stops Xray and the web server) and browser opener; tray icon and favicon.
+
+### Removed
+- `stop.cmd`/`stop.ps1` (tray Exit covers it).
+
+## [1.11.0] - 2026-12-13
+
+### Added
+- Geo data manager: dedicated `geodata/` folder, automatic download/refresh of `geoip.dat`/`geosite.dat` on a schedule, `/api/geodata` API, settings dialog, Xray restart on fresh geo files.
+
+## [1.9.0] - 2026-12-13
+
+### Added
+- Global routing rules shared by all profiles: block/direct/proxy actions filtered by domains, geosite/geoip tags, IP/CIDR, ports, protocols and network; domain strategy; built-in presets; automatic blackhole outbound; `/api/routing` API; routing dialog in the header.
+
+## [1.6.3] - 2026-12-13
+
+### Changed
+- UI: login/password grouped into a single credentials block in settings.
+
+## [1.6.2] - 2026-12-13
+
+### Added
+- Client-side subscriptions: fetch and parse share links, profile create/update/delete sync, background scheduler, `/api/subscriptions` API, subscriptions dialog, sidebar groups profiles by subscription.
+
+## [1.4.0] - 2026-12-13
+
+### Added
+- Hysteria2 support (config, share links, tester).
+- Versioning system (`internal/version/VERSION`, `VERSIONING.md`, `bump_version.ps1`, `-version` flag, `/api/status`); first unit tests.
+
+## Early development - 2026-12-11/12
+
+### Added
+- Initial commit: xrayGOUI — portable web GUI for the Xray client.
+- Share-link import: paste vless/vmess/trojan/ss configs from the clipboard.
+- `cmd/distbuild`: assemble the portable distribution into `dist/` (exe + web + Xray + zip).

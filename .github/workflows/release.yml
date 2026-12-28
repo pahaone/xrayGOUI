@@ -175,11 +175,33 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           pattern: xraygoui-*
           path: release-assets
           merge-multiple: true
+
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Take the "## [VERSION]" section up to the next "## " heading.
+          awk -v ver="$VERSION" '
+            $0 ~ "^## \\[" ver "\\]" { found=1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          # Trim leading/trailing blank lines.
+          sed -i -e '/./,$!d' -e ':a' -e '/^\n*$/{$d;N;ba' -e '}' release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::CHANGELOG.md has no section '## [$VERSION]' - add the changelog entry before releasing"
+            exit 1
+          fi
+          echo "--- release notes ---"
+          cat release-notes.md
 
       - name: Create or update release
         env:
@@ -192,9 +214,10 @@ jobs:
           ls -la release-assets
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --notes-file release-notes.md
           else
             gh release create "$TAG" release-assets/* \
               --title "xrayGOUI ${VERSION}" \
-              --generate-notes \
+              --notes-file release-notes.md \
               --target "${GITHUB_SHA}"
           fi
