@@ -11,8 +11,20 @@ as the GitHub Release description.
 
 ## [1.31.4] - 2026-12-29
 
+First published release since `1.30.2`, so besides the landing page split below it ships the AmneziaWG support, the AmneziaWG form fix and the project website described in the `1.31.0` – `1.31.3` entries.
+
+### Added
+- AmneziaWG (AWG 3.1) protocol: profiles with the new `amneziawg` protocol run the tunnel in-process (`amnezia-vpn/amneziawg-go/v3` with a gVisor netstack TUN — no system adapter, no administrator rights) through a local SOCKS5 front-end that the generated Xray config chains as an outbound, so routing rules, traffic statistics, the mixed port and the connection checks keep working.
+- Full AWG 3.1 parameter set (Jc/Jmin/Jmax, S1–S4, H1–H4, the CPS chains I1–I5, HeaderProtectionKey, ContentPaddingAddition, ranged RekeyAfterTime/RekeyTimeout/RejectAfterTime/KeepaliveTimeout/MaxHandshakeAttempts, RandomTrailers, DisableCookies); `vpn://` (Amnezia native configs), `awg://` and `amneziawg://` share-link import plus subscription sync; a dedicated profile form section with RU/EN localization and server-side validation of keys, CIDR lists and numeric ranges.
+- Project website on GitHub Pages: <https://pahaone.github.io/xrayGOUI/> — English by default with a Russian switch, screenshots follow the language, and the version badge / Windows / Linux buttons are read from the GitHub Releases API.
+
 ### Changed
 - Landing page (`docs/`) split into three files, mirroring the `web/` layout: `index.html` (markup only), `style.css` (all styles, was an inline `<style>` block) and `i18n.js` (the Russian dictionary, the strings rendered by the script and the localization engine: `I18N.detect()` / `setLang()` / `apply()`, language-dependent screenshots and meta tags). `index.html` keeps only the page logic — GitHub Releases lookup, version badge, copy-command button, language switch wiring — and notifies it about a language change through the `langchange` DOM event. Behaviour, texts and screenshots are unchanged; with no inline CSS/JS left, a strict CSP can later be enabled without `'unsafe-inline'`.
+- `README.md` / `README_RU.md`: AmneziaWG section (in-process tunnel, no admin rights, `vpn://` / `awg://` import), protocol list, backend dependencies and the website link.
+- Connection tester skips the TCP/TLS checks for `amneziawg` (UDP transport, like Hysteria2).
+
+### Fixed
+- AmneziaWG profile form: the MTU input is a number field again, so the JSON tab (`/api/profiles/convert`) and saving no longer fail with "json: cannot unmarshal string into Go struct field .spec.awgMtu of type int"; `err.badAwgMtu` (RU/EN) now matches the server-side 0–65535 validation.
 
 ## [1.31.3] - 2026-12-29
 
