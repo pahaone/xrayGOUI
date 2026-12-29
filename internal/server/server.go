@@ -54,6 +54,9 @@ type Server struct {
 	// (see speedtest.go).
 	speedMu  sync.Mutex
 	speedJob *speedtestJob
+
+	// awg is the in-process AmneziaWG tunnel engine state (see awg.go).
+	awg awgState
 }
 
 // SetAppQuit registers the callback that asks the application to shut down
@@ -174,8 +177,16 @@ func (s *Server) restartIfRunning(name string) {
 		return
 	}
 	_ = s.runner.Stop()
+	s.stopAwg()
 	time.Sleep(300 * time.Millisecond)
 	// The counters reset with the new process: drop any cached stats.
 	s.clearStatsCache(name)
-	_ = s.runner.Start(name, s.store.ProfileConfigPath(name))
+	if p, err := s.store.GetProfile(name); err == nil {
+		if err := s.startAwgFor(name, p.Outbound); err != nil {
+			return
+		}
+	}
+	if err := s.runner.Start(name, s.store.ProfileConfigPath(name)); err != nil {
+		s.stopAwgFor(name)
+	}
 }

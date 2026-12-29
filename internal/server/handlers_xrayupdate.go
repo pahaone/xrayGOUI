@@ -32,13 +32,13 @@ func (s *Server) handleInstallXrayUpdate(w http.ResponseWriter, _ *http.Request)
 	if err != nil {
 		// Keep the previous behavior available: try to bring Xray back.
 		if wasRunning {
-			_ = s.runner.Start(profile, s.store.ProfileConfigPath(profile))
+			s.resumeProfile(profile)
 		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if wasRunning {
-		_ = s.runner.Start(profile, s.store.ProfileConfigPath(profile))
+		s.resumeProfile(profile)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"version": version, "status": s.xrayUpd.Status()})
 }

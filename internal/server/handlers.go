@@ -307,6 +307,10 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, key)
 			return
 		}
+		if key := config.ValidateAwgForm(*body.Spec); key != "" {
+			writeError(w, http.StatusBadRequest, key)
+			return
+		}
 	}
 	if s.store.ProfileExists(body.Name) {
 		writeError(w, http.StatusConflict, "err.profileExists")
@@ -362,6 +366,10 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case body.Spec != nil:
 		if key := config.ValidateHysteriaForm(*body.Spec); key != "" {
+			writeError(w, http.StatusBadRequest, key)
+			return
+		}
+		if key := config.ValidateAwgForm(*body.Spec); key != "" {
 			writeError(w, http.StatusBadRequest, key)
 			return
 		}

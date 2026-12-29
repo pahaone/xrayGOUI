@@ -22,6 +22,7 @@ const PROTOCOLS = {
   trojan: 'Trojan',
   shadowsocks: 'Shadowsocks',
   hysteria: 'Hysteria 2',
+  amneziawg: 'AmneziaWG',
 };
 
 const SS_METHODS = ['aes-256-gcm', 'aes-128-gcm', 'chacha20-poly1305', 'aes-256-cfb', 'rc4-md5'];
@@ -756,6 +757,12 @@ function renderForm() {
           <div id="sec-fields" class="grid2 wide"></div>
         </div>
       </fieldset>
+    </div>
+    <div id="awg-block" class="hidden">
+      <fieldset>
+        <legend>${escapeHtml(I18N.t('legend.awgObfs'))}</legend>
+        <div id="awg-fields" class="grid2"></div>
+      </fieldset>
     </div>`;
 
   $('#f-protocol').value = state.current.spec.protocol || 'direct';
@@ -781,6 +788,11 @@ function collectForm() {
     o.network = 'hysteria';
     o.security = 'tls';
   }
+  // AmneziaWG is a UDP tunnel handled by the app itself (no Xray transport).
+  if (o.protocol === 'amneziawg') {
+    o.network = 'raw';
+    o.security = 'none';
+  }
   document.querySelectorAll('#form-fields [data-key]').forEach((el) => {
     const k = el.dataset.key;
     if (el.type === 'number') o[k] = el.value ? Number(el.value) : 0;
@@ -797,6 +809,7 @@ function renderSubFields() {
   // Hysteria2: the transport and security are fixed (hysteria + TLS), the
   // selects are locked; leaving the protocol resets the network to TCP.
   const hy2 = proto === 'hysteria';
+  const awg = proto === 'amneziawg';
   if (hy2) {
     net = 'hysteria';
     sec = 'tls';
@@ -806,8 +819,8 @@ function renderSubFields() {
     net = 'tcp';
     $('#f-network').value = net;
   }
-  $('#f-network').disabled = hy2;
-  $('#f-security').disabled = hy2;
+  $('#f-network').disabled = hy2 || awg;
+  $('#f-security').disabled = hy2 || awg;
 
   const sf = [];
   if (proto !== 'direct') {
@@ -823,11 +836,24 @@ function renderSubFields() {
       sf.push(selectField('method', I18N.t('field.ssMethod'), SS_METHODS.map((m) => [m, m])));
       sf.push(textField('password', I18N.t('field.ssPassword')));
     }
+    if (awg) {
+      // AmneziaWG: interface/peer keys and the tunnel parameters.
+      sf.push(textField('awgPrivateKey', I18N.t('field.awgPrivateKey'), 'placeholder="base64"'));
+      sf.push(textField('awgPublicKey', I18N.t('field.awgPublicKey'), 'placeholder="base64"'));
+      sf.push(textField('awgPresharedKey', I18N.t('field.awgPresharedKey'), 'placeholder="base64"'));
+      sf.push(textField('awgAddress', I18N.t('field.awgAddress'), 'placeholder="10.8.1.2/32"'));
+      sf.push(textField('awgDns', I18N.t('field.awgDns'), 'placeholder="1.1.1.1"'));
+      sf.push(textField('awgMtu', 'MTU', 'placeholder="1420"'));
+      sf.push(textField('awgAllowedIps', 'AllowedIPs', 'placeholder="0.0.0.0/0, ::/0"'));
+      sf.push(textField('awgKeepalive', 'PersistentKeepalive', 'placeholder="25"'));
+    }
   }
   $('#server-fields').innerHTML = sf.join('');
 
-  $('#transport-block').classList.toggle('hidden', proto === 'direct');
-  $('#security-block').classList.toggle('hidden', proto === 'direct');
+  $('#transport-block').classList.toggle('hidden', proto === 'direct' || awg);
+  $('#security-block').classList.toggle('hidden', proto === 'direct' || awg);
+  $('#awg-block').classList.toggle('hidden', !awg);
+  if (awg) renderAwgObfs();
 
   const nf = [];
   if (net === 'ws') {
@@ -895,6 +921,33 @@ function renderSubFields() {
     kf.push(selectField('fingerprint', I18N.t('field.fingerprint'), fpOpts));
   }
   $('#sec-fields').innerHTML = kf.join('');
+}
+
+// renderAwgObfs fills the AmneziaWG obfuscation section (Jc/Jmin/Jmax,
+// S1–S4, H1–H4, the AWG 3.1 CPS chains I1–I5, HeaderProtectionKey and the
+// timing/toggle parameters). Empty fields fall back to the engine defaults.
+function renderAwgObfs() {
+  const af = [];
+  for (const k of ['awgJc', 'awgJmin', 'awgJmax', 'awgS1', 'awgS2', 'awgS3', 'awgS4',
+    'awgH1', 'awgH2', 'awgH3', 'awgH4']) {
+    af.push(textField(k, k.replace(/^awg/, '')));
+  }
+  af.push(textareaField('awgI1', 'I1 (CPS)'));
+  for (const k of ['awgI2', 'awgI3', 'awgI4', 'awgI5']) {
+    af.push(textField(k, k.replace(/^awg/, '') + ' (CPS)'));
+  }
+  af.push(textareaField('awgHeaderProtectionKey', 'HeaderProtectionKey'));
+  af.push(textField('awgContentPadding', 'ContentPaddingAddition', 'placeholder="8-46"'));
+  af.push(textField('awgRekeyAfterTime', 'RekeyAfterTime'));
+  af.push(textField('awgRekeyTimeout', 'RekeyTimeout'));
+  af.push(textField('awgRejectAfterTime', 'RejectAfterTime'));
+  af.push(textField('awgKeepaliveTimeout', 'KeepaliveTimeout'));
+  af.push(textField('awgMaxHandshakeAttempts', 'MaxHandshakeAttempts'));
+  af.push(selectField('awgRandomTrailers', 'RandomTrailers',
+    [['', I18N.t('option.default')], ['on', 'on'], ['off', 'off']]));
+  af.push(selectField('awgDisableCookies', 'DisableCookies',
+    [['', I18N.t('option.default')], ['on', 'on'], ['off', 'off']]));
+  $('#awg-fields').innerHTML = af.join('');
 }
 
 // ---------- routing (маршрутизация, общие правила для всех профилей) ----------

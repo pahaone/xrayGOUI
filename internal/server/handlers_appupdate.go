@@ -49,7 +49,7 @@ func (s *Server) handleInstallAppUpdate(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		// Bring Xray back if the update could not be staged.
 		if wasRunning {
-			_ = s.runner.Start(profile, s.store.ProfileConfigPath(profile))
+			s.resumeProfile(profile)
 		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

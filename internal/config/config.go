@@ -84,7 +84,7 @@ func NormalizeLogLevel(level string) string {
 
 // OutboundSpec describes an outbound server in a profile.
 type OutboundSpec struct {
-	Protocol string `json:"protocol"` // direct | vless | vmess | trojan | shadowsocks | hysteria
+	Protocol string `json:"protocol"` // direct | vless | vmess | trojan | shadowsocks | hysteria | amneziawg
 	Address  string `json:"address,omitempty"`
 	Port     int    `json:"port,omitempty"`
 	// VLESS / VMess
@@ -139,6 +139,44 @@ type OutboundSpec struct {
 	Congestion string `json:"congestion,omitempty"`
 	BrutalUp   string `json:"brutalUp,omitempty"`
 	BrutalDown string `json:"brutalDown,omitempty"`
+	// AmneziaWG (protocol "amneziawg"): the tunnel runs in-process via
+	// amneziawg-go (Xray-core has no AmneziaWG support); the generated Xray
+	// config chains through a local SOCKS5 port of the tunnel engine.
+	// Keys are base64 (as in the native .conf / vpn:// links); the numeric
+	// obfuscation fields keep their INI values as strings ("5", "50-130").
+	AwgPrivateKey           string `json:"awgPrivateKey,omitempty"`           // Interface.PrivateKey (client)
+	AwgPublicKey            string `json:"awgPublicKey,omitempty"`            // Peer.PublicKey (server)
+	AwgPresharedKey         string `json:"awgPresharedKey,omitempty"`         // Peer.PresharedKey (optional)
+	AwgAddress              string `json:"awgAddress,omitempty"`              // Interface.Address, e.g. "10.8.1.2/32"
+	AwgDNS                  string `json:"awgDns,omitempty"`                  // Interface.DNS, comma-separated
+	AwgMTU                  int    `json:"awgMtu,omitempty"`                  // Interface.MTU (default 1420)
+	AwgAllowedIPs           string `json:"awgAllowedIps,omitempty"`           // Peer.AllowedIPs (default 0.0.0.0/0, ::/0)
+	AwgKeepalive            string `json:"awgKeepalive,omitempty"`            // Peer.PersistentKeepalive ("25" or "9-13")
+	AwgJc                   string `json:"awgJc,omitempty"`                   // junk packet count
+	AwgJmin                 string `json:"awgJmin,omitempty"`                 // junk packet min size
+	AwgJmax                 string `json:"awgJmax,omitempty"`                 // junk packet max size
+	AwgS1                   string `json:"awgS1,omitempty"`                   // init packet junk size
+	AwgS2                   string `json:"awgS2,omitempty"`                   // response packet junk size
+	AwgS3                   string `json:"awgS3,omitempty"`                   // AWG 3.0: cookie packet junk size
+	AwgS4                   string `json:"awgS4,omitempty"`                   // AWG 3.0: transport packet junk size
+	AwgH1                   string `json:"awgH1,omitempty"`                   // init packet magic header (number or range)
+	AwgH2                   string `json:"awgH2,omitempty"`                   // response packet magic header
+	AwgH3                   string `json:"awgH3,omitempty"`                   // underload packet magic header
+	AwgH4                   string `json:"awgH4,omitempty"`                   // transport packet magic header
+	AwgI1                   string `json:"awgI1,omitempty"`                   // AWG 3.1: CPS chain for the init packet
+	AwgI2                   string `json:"awgI2,omitempty"`                   // AWG 3.1: CPS chain
+	AwgI3                   string `json:"awgI3,omitempty"`                   // AWG 3.1: CPS chain
+	AwgI4                   string `json:"awgI4,omitempty"`                   // AWG 3.1: CPS chain
+	AwgI5                   string `json:"awgI5,omitempty"`                   // AWG 3.1: CPS chain
+	AwgHeaderProtectionKey  string `json:"awgHeaderProtectionKey,omitempty"`  // AWG 3.1: HeaderProtectionKey (base64)
+	AwgContentPadding       string `json:"awgContentPadding,omitempty"`       // AWG 3.1: ContentPaddingAddition ("8-46")
+	AwgRekeyAfterTime       string `json:"awgRekeyAfterTime,omitempty"`       // AWG 3.1: RekeyAfterTime (seconds or range)
+	AwgRekeyTimeout         string `json:"awgRekeyTimeout,omitempty"`         // AWG 3.1: RekeyTimeout
+	AwgRejectAfterTime      string `json:"awgRejectAfterTime,omitempty"`      // AWG 3.1: RejectAfterTime
+	AwgKeepaliveTimeout     string `json:"awgKeepaliveTimeout,omitempty"`     // AWG 3.1: KeepaliveTimeout
+	AwgMaxHandshakeAttempts string `json:"awgMaxHandshakeAttempts,omitempty"` // AWG 3.1: MaxHandshakeAttempts
+	AwgRandomTrailers       string `json:"awgRandomTrailers,omitempty"`       // AWG 3.1: RandomTrailers (on/off)
+	AwgDisableCookies       string `json:"awgDisableCookies,omitempty"`       // AWG 3.1: DisableCookies (on/off)
 }
 
 // Profile is a named set of Xray settings. Outbound holds the raw Xray
@@ -433,11 +471,66 @@ func (s *Store) SaveProfile(p *Profile) error {
 	if err != nil {
 		return err
 	}
+	// AmneziaWG profiles chain Xray through the local SOCKS5 port of the
+	// in-process tunnel engine; the port is cached like the stats port.
+	awgPort := 0
+	if OutboundProtocol(p.Outbound) == "amneziawg" {
+		awgPort, err = s.profileAwgPort(p.Name)
+		if err != nil {
+			return err
+		}
+	}
 	cfg := BuildXrayConfig(p, st,
 		filepath.Join(dir, "access.log"),
 		filepath.Join(dir, "error.log"),
 		statsPort)
+	if awgPort > 0 {
+		ReplaceProxyWithAwgSocks(cfg, awgPort)
+	}
 	return writeJSON(filepath.Join(dir, "config.json"), cfg)
+}
+
+// awgPortFile returns the path of the cached local SOCKS5 port of a profile's
+// AmneziaWG tunnel engine.
+func awgPortFile(dir string) string { return filepath.Join(dir, "awg-port") }
+
+// profileAwgPort returns the local TCP port reserved for the profile's
+// AmneziaWG SOCKS5 engine, cached in the profile folder (same policy as
+// profileStatsPort).
+func (s *Store) profileAwgPort(name string) (int, error) {
+	path := awgPortFile(s.ProfileDir(name))
+	if data, err := os.ReadFile(path); err == nil {
+		if p, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && portFree(p) {
+			return p, nil
+		}
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	p := l.Addr().(*net.TCPAddr).Port
+	_ = l.Close()
+	if err := os.WriteFile(path, []byte(strconv.Itoa(p)+"\n"), 0o644); err != nil {
+		return 0, err
+	}
+	return p, nil
+}
+
+// ProfileAwgPort returns the cached AmneziaWG SOCKS5 port of a saved profile.
+// It fails when the profile has no port allocated yet.
+func (s *Store) ProfileAwgPort(name string) (int, error) {
+	if err := validateName(name); err != nil {
+		return 0, err
+	}
+	data, err := os.ReadFile(awgPortFile(s.ProfileDir(name)))
+	if err != nil {
+		return 0, err
+	}
+	p, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil || p < 1 || p > 65535 {
+		return 0, fmt.Errorf("некорректный AWG-порт профиля %q", name)
+	}
+	return p, nil
 }
 
 // statsPortFile returns the path of the cached stats-API port of a profile.

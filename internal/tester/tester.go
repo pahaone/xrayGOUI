@@ -93,6 +93,17 @@ func Run(ctx context.Context, p *config.Profile, px ProxyInfo) *Result {
 				Detail:    "Hysteria2 использует QUIC/UDP, TCP-проверка неприменима",
 				DetailKey: "tcpSkippedHy2",
 			})
+		} else if o.Protocol == "amneziawg" {
+			// AmneziaWG is a UDP tunnel with obfuscated handshakes; a plain
+			// TCP connect proves nothing. The real verification happens via
+			// the running Xray chained through the tunnel (checkViaProxy).
+			res.Steps = append(res.Steps, StepResult{
+				Name:      "TCP/TLS-проверка пропущена",
+				Key:       "tcpSkippedAwg",
+				Skipped:   true,
+				Detail:    "AmneziaWG использует UDP, TCP-проверка неприменима",
+				DetailKey: "tcpSkippedAwg",
+			})
 		} else {
 			res.Steps = append(res.Steps, checkTCP(ctx, o))
 			if o.Security == "tls" || o.Security == "reality" {

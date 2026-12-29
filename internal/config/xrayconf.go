@@ -1,8 +1,10 @@
 package config
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 )
@@ -254,14 +256,110 @@ func buildServerSettings(o OutboundSpec) map[string]any {
 			"address": o.Address,
 			"port":    o.Port,
 		}
+	case "amneziawg":
+		return buildAwgSettings(o)
 	}
 	return map[string]any{}
+}
+
+// specAwgPointers returns the settings-key → spec-field-pointer mapping for
+// an OutboundSpec (a method so the pointers refer to the concrete spec).
+func specAwgPointers(o *OutboundSpec) []struct {
+	key   string
+	field *string
+} {
+	return []struct {
+		key   string
+		field *string
+	}{
+		{"privateKey", &o.AwgPrivateKey},
+		{"publicKey", &o.AwgPublicKey},
+		{"presharedKey", &o.AwgPresharedKey},
+		{"awgAddress", &o.AwgAddress},
+		{"dns", &o.AwgDNS},
+		{"allowedIps", &o.AwgAllowedIPs},
+		{"keepalive", &o.AwgKeepalive},
+		{"jc", &o.AwgJc},
+		{"jmin", &o.AwgJmin},
+		{"jmax", &o.AwgJmax},
+		{"s1", &o.AwgS1},
+		{"s2", &o.AwgS2},
+		{"s3", &o.AwgS3},
+		{"s4", &o.AwgS4},
+		{"h1", &o.AwgH1},
+		{"h2", &o.AwgH2},
+		{"h3", &o.AwgH3},
+		{"h4", &o.AwgH4},
+		{"i1", &o.AwgI1},
+		{"i2", &o.AwgI2},
+		{"i3", &o.AwgI3},
+		{"i4", &o.AwgI4},
+		{"i5", &o.AwgI5},
+		{"headerProtectionKey", &o.AwgHeaderProtectionKey},
+		{"contentPaddingAddition", &o.AwgContentPadding},
+		{"rekeyAfterTime", &o.AwgRekeyAfterTime},
+		{"rekeyTimeout", &o.AwgRekeyTimeout},
+		{"rejectAfterTime", &o.AwgRejectAfterTime},
+		{"keepaliveTimeout", &o.AwgKeepaliveTimeout},
+		{"maxHandshakeAttempts", &o.AwgMaxHandshakeAttempts},
+		{"randomTrailers", &o.AwgRandomTrailers},
+		{"disableCookies", &o.AwgDisableCookies},
+	}
+}
+
+// buildAwgSettings emits the settings of an "amneziawg" outbound: the server
+// endpoint plus the AmneziaWG interface/peer parameters. This is an xrayGOUI
+// pseudo-protocol — Xray-core cannot dial it; BuildXrayConfig replaces the
+// outbound with a SOCKS5 chain through the in-process tunnel engine.
+func buildAwgSettings(o OutboundSpec) map[string]any {
+	s := map[string]any{
+		"address": o.Address,
+		"port":    o.Port,
+	}
+	for _, kv := range specAwgPointers(&o) {
+		if *kv.field != "" {
+			s[kv.key] = *kv.field
+		}
+	}
+	if o.AwgMTU > 0 {
+		s["mtu"] = o.AwgMTU
+	}
+	return s
+}
+
+// ReplaceProxyWithAwgSocks rewrites the "proxy" outbound of a generated
+// config into a SOCKS5 outbound pointing at the local AmneziaWG tunnel
+// engine, preserving the outbound tag so the routing rules keep working.
+func ReplaceProxyWithAwgSocks(cfg *XrayConfig, port int) {
+	for i, ob := range cfg.Outbounds {
+		if OutboundProtocol(ob) != "amneziawg" {
+			continue
+		}
+		tag := asString(ob["tag"])
+		if tag == "" {
+			tag = "proxy"
+		}
+		cfg.Outbounds[i] = map[string]any{
+			"tag":      tag,
+			"protocol": "socks",
+			"settings": map[string]any{
+				"address": "127.0.0.1",
+				"port":    port,
+			},
+		}
+	}
 }
 
 func buildStreamSettings(o OutboundSpec) map[string]any {
 	network := o.Network
 	if network == "" {
 		network = "tcp"
+	}
+	// AmneziaWG is a UDP tunnel handled by the in-process engine; the
+	// streamSettings are a placeholder (the generated config replaces the
+	// outbound with a plain SOCKS5 chain, which carries no stream settings).
+	if o.Protocol == "amneziawg" {
+		return map[string]any{"network": "raw", "security": "none"}
 	}
 	// Hysteria2 always rides on its own QUIC transport with TLS.
 	if o.Protocol == "hysteria" {
@@ -505,6 +603,82 @@ func validateQuicParams(congestion, brutalUp, brutalDown string) string {
 	return ""
 }
 
+// ValidateAwgForm checks the AmneziaWG form fields of an outbound spec; it
+// returns an i18n error key, empty when valid. The keys must be base64 of 32
+// bytes (as in the native .conf), the interface address a CIDR list, and the
+// numeric obfuscation fields plain non-negative numbers ("5", "50-130").
+func ValidateAwgForm(o OutboundSpec) string {
+	if o.Protocol != "amneziawg" {
+		return ""
+	}
+	if !awgKeyValid(o.AwgPrivateKey) || !awgKeyValid(o.AwgPublicKey) {
+		return "err.badAwgKey"
+	}
+	if o.AwgPresharedKey != "" && !awgKeyValid(o.AwgPresharedKey) {
+		return "err.badAwgKey"
+	}
+	if o.AwgHeaderProtectionKey != "" && !awgKeyValid(o.AwgHeaderProtectionKey) {
+		return "err.badAwgKey"
+	}
+	if o.AwgAddress == "" {
+		return "err.badAwgAddress"
+	}
+	for _, part := range strings.Split(o.AwgAddress, ",") {
+		if _, err := netip.ParsePrefix(strings.TrimSpace(part)); err != nil {
+			return "err.badAwgAddress"
+		}
+	}
+	if o.AwgAllowedIPs != "" {
+		for _, part := range strings.Split(o.AwgAllowedIPs, ",") {
+			if _, err := netip.ParsePrefix(strings.TrimSpace(part)); err != nil {
+				return "err.badAwgAllowedIps"
+			}
+		}
+	}
+	if o.AwgMTU < 0 || o.AwgMTU > 65535 {
+		return "err.badAwgMtu"
+	}
+	for _, v := range []string{
+		o.AwgJc, o.AwgJmin, o.AwgJmax, o.AwgS1, o.AwgS2, o.AwgS3, o.AwgS4,
+		o.AwgH1, o.AwgH2, o.AwgH3, o.AwgH4, o.AwgKeepalive,
+		o.AwgContentPadding, o.AwgRekeyAfterTime, o.AwgRekeyTimeout,
+		o.AwgRejectAfterTime, o.AwgKeepaliveTimeout, o.AwgMaxHandshakeAttempts,
+	} {
+		if v != "" && !awgUintRangeValid(v) {
+			return "err.badAwgNumber"
+		}
+	}
+	for _, v := range []string{o.AwgRandomTrailers, o.AwgDisableCookies} {
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "", "on", "off", "true", "false":
+		default:
+			return "err.badAwgBool"
+		}
+	}
+	return ""
+}
+
+// awgKeyValid reports whether s is a base64-encoded 32-byte key.
+func awgKeyValid(s string) bool {
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
+	return err == nil && len(raw) == 32
+}
+
+// awgUintRangeValid reports whether s is a non-negative integer or a
+// "min-max" range of non-negative integers (the AmneziaWG UintRange syntax).
+func awgUintRangeValid(s string) bool {
+	lo, hi, isRange := strings.Cut(strings.TrimSpace(s), "-")
+	if _, err := strconv.ParseUint(strings.TrimSpace(lo), 10, 64); err != nil {
+		return false
+	}
+	if isRange {
+		if _, err := strconv.ParseUint(strings.TrimSpace(hi), 10, 64); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
 // ParseBandwidth parses a Hysteria2 brutal rate limit the way Xray's
 // Bandwidth.Bps does: a number followed by an optional unit (b/bps, k/kb/kbps,
 // m/mb/mbps, g/gb/gbps, t/tb/tbps, case-insensitive, spaces optional), in bits
@@ -694,6 +868,13 @@ func SpecFromXray(o map[string]any) OutboundSpec {
 	case "hysteria":
 		s.Address = asString(settings["address"])
 		s.Port = asInt(settings["port"])
+	case "amneziawg":
+		s.Address = asString(settings["address"])
+		s.Port = asInt(settings["port"])
+		s.AwgMTU = asInt(settings["mtu"])
+		for _, kv := range specAwgPointers(&s) {
+			*kv.field = asString(settings[kv.key])
+		}
 	}
 	ss, _ := o["streamSettings"].(map[string]any)
 	if ss == nil {

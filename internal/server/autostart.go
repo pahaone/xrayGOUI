@@ -26,7 +26,13 @@ func (s *Server) AutoStartProfile(name string) {
 		log.Printf("xrayGOUI: failed to auto-start profile %q: %v", name, err)
 		return
 	}
+	// AmneziaWG profiles need the in-process tunnel engine before Xray.
+	if err := s.startAwgFor(name, p.Outbound); err != nil {
+		log.Printf("xrayGOUI: failed to auto-start profile %q: %v", name, err)
+		return
+	}
 	if err := s.runner.Start(name, s.store.ProfileConfigPath(name)); err != nil {
+		s.stopAwgFor(name)
 		log.Printf("xrayGOUI: failed to auto-start profile %q: %v", name, err)
 		return
 	}
@@ -34,6 +40,7 @@ func (s *Server) AutoStartProfile(name string) {
 	// immediately (there is no `xray test` command in recent versions).
 	time.Sleep(600 * time.Millisecond)
 	if st := s.runner.Status(); !st.Running {
+		s.stopAwgFor(name)
 		log.Printf("xrayGOUI: failed to auto-start profile %q: %s", name, st.LastExit)
 		return
 	}

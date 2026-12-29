@@ -414,7 +414,7 @@ func ParseLinks(body []byte) ([]string, error) {
 	if links := shareLinkLines(text); len(links) > 0 {
 		return links, nil
 	}
-	return nil, fmt.Errorf("подписка не содержит ссылок (ожидались vless://, vmess://, trojan://, ss://, hysteria2://)")
+	return nil, fmt.Errorf("подписка не содержит ссылок (ожидались vless://, vmess://, trojan://, ss://, hysteria2://, vpn://)")
 }
 
 // shareLinkLines keeps the non-empty lines that look like share links.

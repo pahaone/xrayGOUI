@@ -9,6 +9,25 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.31.1] - 2026-12-29
+
+### Changed
+- README.md / README_RU.md updated for AmneziaWG: the protocol is listed in the intro and in "Supported protocols", a dedicated "AmneziaWG (AWG)" section explains the in-process tunnel (userspace gVisor netstack TUN, local SOCKS5 chained through Xray, no admin rights), the feature list mentions `vpn://` / `awg://` import and the adapter-less AWG mode, the backend deps and the project structure include `internal/awg`, and the `/api/test` row notes that TCP/TLS checks are skipped for Hysteria2 and AmneziaWG.
+
+## [1.31.0] - 2026-12-29
+
+### Added
+- AmneziaWG (AWG) protocol support: profiles with the new `amneziawg` protocol run the tunnel in-process via `amnezia-vpn/amneziawg-go/v3` with a gVisor netstack TUN (no system adapter, no administrator rights) and a local SOCKS5 front-end (TCP CONNECT + UDP ASSOCIATE, DNS through the tunnel); the generated Xray config chains the `proxy` outbound through that local port, so routing rules, traffic statistics, the mixed port and the connection checks keep working unchanged.
+- Full AWG 3.1 parameter set: Jc/Jmin/Jmax, S1–S4, H1–H4, the CPS chains I1–I5, HeaderProtectionKey, ContentPaddingAddition, ranged RekeyAfterTime/RekeyTimeout/RejectAfterTime/KeepaliveTimeout/MaxHandshakeAttempts, RandomTrailers and DisableCookies; keys are stored base64 and converted to hex for the engine UAPI.
+- Share-link import and subscription sync for `vpn://` (Amnezia native base64 INI configs), `awg://` and `amneziawg://` links; the suggested profile name is taken from the `# name` comment of the config (e.g. `wagonAWG`).
+- Profile form: AmneziaWG protocol with the interface/peer fields and a dedicated obfuscation section; RU/EN localization; server-side validation of keys, CIDR lists and numeric ranges (`err.badAwg*`).
+- The AWG SOCKS5 port is allocated per profile and cached in `data/profiles/<name>/awg-port` (same policy as `stats-port`); the engine log goes to `awg.log` in the profile folder.
+- Endpoint resolution falls back to public DNS (8.8.8.8 / 1.1.1.1) when the local router DNS refuses external names.
+
+### Changed
+- The connection tester skips the TCP/TLS checks for `amneziawg` (UDP transport, like Hysteria2); the real verification is the request through the running Xray.
+- The AWG engine lifecycle is tied to Xray: started before the core on start/restart/auto-start/subscription updates, stopped on stop, profile switch, core/app update flows and application exit.
+
 ## [1.30.2] - 2026-12-28
 
 ### Fixed

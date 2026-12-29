@@ -33,9 +33,17 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// profile, stop it first (same pause as handleRestart).
 	if cur := s.runner.CurrentProfile(); cur != "" && cur != name {
 		_ = s.runner.Stop()
+		s.stopAwg()
 		time.Sleep(300 * time.Millisecond)
 	}
+	// AmneziaWG profiles need the in-process tunnel engine before Xray
+	// starts (the config chains through its local SOCKS5 port).
+	if err := s.startAwgFor(name, p.Outbound); err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
 	if err := s.runner.Start(name, cfgPath); err != nil {
+		s.stopAwgFor(name)
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -43,6 +51,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// exits immediately (there is no `xray test` command in recent versions).
 	time.Sleep(600 * time.Millisecond)
 	if st := s.runner.Status(); !st.Running {
+		s.stopAwgFor(name)
 		msg := st.LastExit
 		if text, err := tailFile(filepath.Join(s.store.ProfileDir(name), "error.log"), 64*1024, 20); err == nil && text != "" {
 			msg += "\n" + text
@@ -66,6 +75,7 @@ func (s *Server) handleStop(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
+	s.stopAwg()
 	writeJSON(w, http.StatusOK, map[string]string{"status": "stopped"})
 }
 
@@ -77,10 +87,18 @@ func (s *Server) handleRestart(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	_ = s.runner.Stop()
+	s.stopAwg()
 	time.Sleep(300 * time.Millisecond)
 	// Regenerate config.json so the current settings are applied.
 	_ = s.store.RegenerateConfigs()
+	if p, err := s.store.GetProfile(name); err == nil {
+		if err := s.startAwgFor(name, p.Outbound); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
 	if err := s.runner.Start(name, s.store.ProfileConfigPath(name)); err != nil {
+		s.stopAwgFor(name)
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

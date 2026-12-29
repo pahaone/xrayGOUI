@@ -11,13 +11,14 @@ import (
 )
 
 // ParseShareLink parses an Xray share link (vless://, vmess://, trojan://,
-// ss://, hysteria2://) and returns the suggested profile name (taken from the
-// link fragment, may be empty) and the raw Xray outbound object. Link
+// ss://, hysteria2://) or an AmneziaWG link (vpn://, awg://, amneziawg://)
+// and returns the suggested profile name (taken from the link fragment, may
+// be empty) and the raw Xray outbound object. Link
 // parameters that have no counterpart in the Xray configuration (like
 // support-x25519mlkem768) are ignored; ech/pcs/vcn/spx/pqv follow the share
 // link standard (XTLS/Xray-core discussion #716).
 func ParseShareLink(link string) (string, map[string]any, error) {
-	link = strings.TrimSpace(link)
+	link = strings.TrimSpace(strings.TrimPrefix(link, "\ufeff"))
 	if link == "" {
 		return "", nil, fmt.Errorf("пустая ссылка")
 	}
@@ -43,6 +44,12 @@ func ParseShareLink(link string) (string, map[string]any, error) {
 		ob, err = parseShadowsocks(rest)
 	case "hysteria2", "hysteria":
 		ob, err = parseHysteria2(rest)
+	case "vpn", "awg", "amneziawg":
+		var awgName string
+		awgName, ob, err = parseAmneziaWG(rest)
+		if err == nil && name == "" {
+			name = awgName
+		}
 	default:
 		err = fmt.Errorf("неподдерживаемый протокол %q", scheme)
 	}
@@ -413,6 +420,121 @@ func parseHysteria2(rest string) (map[string]any, error) {
 			"port":    port,
 		},
 		"streamSettings": stream,
+	}, nil
+}
+
+// awgIniKeys maps the native AmneziaWG .conf keys (lowercased) to the
+// settings keys of the "amneziawg" outbound. Keys of both the [Interface]
+// and [Peer] sections are accepted; the section itself is not significant
+// for the mapping (the key names do not collide).
+var awgIniKeys = map[string]string{
+	"privatekey":             "privateKey",
+	"publickey":              "publicKey",
+	"presharedkey":           "presharedKey",
+	"address":                "awgAddress", // interface CIDR; "address" is the endpoint host
+	"dns":                    "dns",
+	"mtu":                    "mtu",
+	"allowedips":             "allowedIps",
+	"persistentkeepalive":    "keepalive",
+	"jc":                     "jc",
+	"jmin":                   "jmin",
+	"jmax":                   "jmax",
+	"s1":                     "s1",
+	"s2":                     "s2",
+	"s3":                     "s3",
+	"s4":                     "s4",
+	"h1":                     "h1",
+	"h2":                     "h2",
+	"h3":                     "h3",
+	"h4":                     "h4",
+	"i1":                     "i1",
+	"i2":                     "i2",
+	"i3":                     "i3",
+	"i4":                     "i4",
+	"i5":                     "i5",
+	"headerprotectionkey":    "headerProtectionKey",
+	"contentpaddingaddition": "contentPaddingAddition",
+	"rekeyaftertime":         "rekeyAfterTime",
+	"rekeytimeout":           "rekeyTimeout",
+	"rejectaftertime":        "rejectAfterTime",
+	"keepalivetimeout":       "keepaliveTimeout",
+	"maxhandshakeattempts":   "maxHandshakeAttempts",
+	"randomtrailers":         "randomTrailers",
+	"disablecookies":         "disableCookies",
+}
+
+// parseAmneziaWG parses the payload of a vpn:// (Amnezia native) or
+// awg:// link: base64 of a WireGuard-style INI config with the AmneziaWG
+// obfuscation keys. The suggested profile name is taken from a "# name"
+// comment line of the config (panels put the server name there). The
+// endpoint host/port become the outbound address/port.
+func parseAmneziaWG(rest string) (string, map[string]any, error) {
+	raw, err := DecodeBase64Flexible(strings.TrimSpace(rest))
+	if err != nil {
+		return "", nil, fmt.Errorf("некорректный base64 в AmneziaWG-ссылке: %w", err)
+	}
+	name := ""
+	settings := map[string]any{}
+	endpoint := ""
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "[") {
+			continue
+		}
+		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			// A comment line may carry the suggested profile name
+			// ("# wagonAWG"); keep the first non-empty one.
+			if name == "" {
+				name = SanitizeProfileName(strings.TrimSpace(line[1:]))
+			}
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		key = strings.ToLower(strings.TrimSpace(key))
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if key == "endpoint" {
+			endpoint = value
+			continue
+		}
+		if mapped, ok := awgIniKeys[key]; ok {
+			settings[mapped] = value
+		}
+		// Unknown keys (Table, PreUp, ...) are ignored.
+	}
+	if endpoint == "" {
+		return "", nil, fmt.Errorf("в AmneziaWG-конфиге не задан Endpoint")
+	}
+	addr, port, err := splitLinkAddr(endpoint)
+	if err != nil {
+		return "", nil, err
+	}
+	if settings["privateKey"] == nil || settings["publicKey"] == nil {
+		return "", nil, fmt.Errorf("в AmneziaWG-конфиге не заданы PrivateKey/PublicKey")
+	}
+	if settings["awgAddress"] == nil {
+		return "", nil, fmt.Errorf("в AmneziaWG-конфиге не задан Address")
+	}
+	if mtuStr, ok := settings["mtu"].(string); ok {
+		mtu, err := strconv.Atoi(mtuStr)
+		if err != nil || mtu < 576 || mtu > 65535 {
+			return "", nil, fmt.Errorf("некорректный MTU %q", mtuStr)
+		}
+		settings["mtu"] = mtu
+	}
+	// The endpoint host/port take the "address"/"port" keys; the interface
+	// CIDR stays under "awgAddress" (see specAwgPointers).
+	settings["address"] = addr
+	settings["port"] = port
+	return name, map[string]any{
+		"protocol":       "amneziawg",
+		"settings":       settings,
+		"streamSettings": map[string]any{"network": "raw", "security": "none"},
 	}, nil
 }
 
