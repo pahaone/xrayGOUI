@@ -9,6 +9,11 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.31.5] - 2026-12-29
+
+### Added
+- `docs/sitemap.xml` for Google Search Console (the single landing page URL with `lastmod`, `changefreq` and `priority`) and `docs/robots.txt` that points to it through a `Sitemap:` directive; both are published with the GitHub Pages site at <https://pahaone.github.io/xrayGOUI/>.
+
 ## [1.31.4] - 2026-12-29
 
 First published release since `1.30.2`, so besides the landing page split below it ships the AmneziaWG support, the AmneziaWG form fix and the project website described in the `1.31.0` – `1.31.3` entries.
