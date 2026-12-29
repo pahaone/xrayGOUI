@@ -10,6 +10,7 @@
   <meta name="theme-color" content="#0d1117">
   <link rel="canonical" href="https://pahaone.github.io/xrayGOUI/">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="stylesheet" href="style.css">
 
   <!-- Open Graph / social previews -->
   <meta property="og:type" content="website">
@@ -43,142 +44,6 @@
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
   }
   </script>
-
-  <style>
-    :root {
-      --bg: #0d1117;
-      --surface: #161b22;
-      --surface-2: #1c2129;
-      --border: #30363d;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --accent: #2f81f7;
-      --accent-hover: #58a6ff;
-      --code-bg: #1f242c;
-      --ok: #3fb950;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.6;
-      padding: 0 20px;
-      -webkit-font-smoothing: antialiased;
-    }
-    a { color: var(--accent-hover); }
-    .container { max-width: 960px; margin: 0 auto; padding: 40px 0 56px; }
-    .hidden { display: none !important; }
-    .topline {
-      display: flex; align-items: center; justify-content: center;
-      gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
-    }
-    .badge {
-      display: inline-block;
-      background: rgba(47, 129, 247, 0.15);
-      color: var(--accent-hover);
-      border: 1px solid rgba(47, 129, 247, 0.4);
-      padding: 4px 12px;
-      border-radius: 20px;
-      font-size: 0.85rem;
-    }
-    .lang-switch {
-      display: inline-flex; overflow: hidden;
-      border: 1px solid var(--border); border-radius: 20px;
-      background: var(--surface);
-    }
-    .lang-btn {
-      font: inherit; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.03em;
-      color: var(--muted); background: transparent; border: 0;
-      padding: 5px 12px; cursor: pointer;
-      transition: background 0.2s, color 0.2s;
-    }
-    .lang-btn:hover { color: var(--text); }
-    .lang-btn[aria-pressed="true"] { background: rgba(47, 129, 247, 0.2); color: var(--accent-hover); }
-    header { text-align: center; margin-bottom: 40px; }
-    h1 { font-size: clamp(2rem, 6vw, 2.75rem); margin-bottom: 16px; letter-spacing: -0.02em; }
-    .subtitle { font-size: 1.12rem; color: var(--muted); max-width: 700px; margin: 0 auto 28px; }
-    .subtitle strong { color: var(--text); }
-    .buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      padding: 12px 22px; border-radius: 8px; font: inherit; font-weight: 600;
-      text-decoration: none; transition: 0.2s; font-size: 0.95rem; cursor: pointer;
-    }
-    .btn-primary { background: var(--accent); color: #fff; }
-    .btn-primary:hover { background: var(--accent-hover); }
-    .btn-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-    .btn-secondary:hover { border-color: var(--muted); }
-    .btn-small { padding: 8px 16px; font-size: 0.85rem; }
-    .release-line { font-size: 0.85rem; color: var(--muted); margin-top: 16px; }
-    .screenshot {
-      margin: 40px 0; border-radius: 12px; overflow: hidden;
-      border: 1px solid var(--border); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-      background: var(--surface);
-    }
-    .screenshot img { width: 100%; height: auto; display: block; }
-    .screenshot figcaption { font-size: 0.85rem; color: var(--muted); padding: 12px 16px; border-top: 1px solid var(--border); }
-    h2.section-title { font-size: 1.35rem; margin: 48px 0 16px; letter-spacing: -0.01em; }
-    .grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 20px; margin: 40px 0;
-    }
-    .card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 10px; padding: 20px;
-    }
-    .card h3 { font-size: 1.05rem; margin-bottom: 8px; color: #fff; }
-    .card p { font-size: 0.9rem; color: var(--muted); }
-    .panel {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 10px; padding: 24px; margin: 32px 0;
-    }
-    .panel h2 { font-size: 1.2rem; margin-bottom: 12px; }
-    .hint { color: var(--muted); font-size: 0.9rem; margin-bottom: 12px; }
-    pre {
-      background: var(--code-bg); padding: 14px 16px; border-radius: 8px;
-      overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
-      font-size: 0.88rem; color: #a5d6ff; border: 1px solid var(--border);
-    }
-    p code, li code, td code {
-      background: var(--code-bg); border: 1px solid var(--border); border-radius: 5px;
-      padding: 1px 5px; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
-      font-size: 0.85em; color: #a5d6ff;
-    }
-    .copy-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
-    .note { margin: 16px 0 0; }
-    .copy-ok { color: var(--ok); font-size: 0.9rem; }
-    .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
-    .col h3 { font-size: 1.05rem; margin-bottom: 10px; color: #fff; }
-    ol.steps { padding-left: 20px; color: var(--muted); font-size: 0.92rem; }
-    ol.steps li { margin-bottom: 8px; }
-    ol.steps li strong { color: var(--text); }
-    ol.steps pre { margin: 8px 0; }
-    ul.kv { list-style: none; }
-    ul.kv li { padding: 10px 0; border-top: 1px solid var(--border); font-size: 0.92rem; color: var(--muted); }
-    ul.kv li:first-child { border-top: 0; padding-top: 0; }
-    ul.kv li b { display: block; color: var(--text); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 2px; }
-    .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin: 24px 0; }
-    .gallery figure { margin: 0; }
-    .links { display: flex; gap: 12px; flex-wrap: wrap; margin: 24px 0; }
-    footer {
-      text-align: center; margin-top: 56px; padding-top: 24px;
-      border-top: 1px solid var(--border); color: var(--muted); font-size: 0.88rem;
-    }
-    footer p + p { margin-top: 6px; }
-    footer a { color: var(--accent-hover); text-decoration: none; }
-    footer a:hover { text-decoration: underline; }
-    a:focus-visible, button:focus-visible {
-      outline: 2px solid var(--accent-hover); outline-offset: 2px; border-radius: 6px;
-    }
-    @media (max-width: 560px) {
-      .container { padding: 24px 0 40px; }
-      .panel { padding: 18px; }
-      .btn { width: 100%; }
-      .buttons .btn { flex: 1 1 100%; }
-    }
-  </style>
 </head>
 <body>
   <div class="container">
@@ -306,248 +171,48 @@ cd xraygoui</pre>
       <p data-i18n="footer.disclaimer">This project is not affiliated with the Xray-core authors.</p>
     </footer>
   </div>
+  <script src="i18n.js"></script>
   <script>
-    'use strict';
-
-    // Static landing page for xrayGOUI (GitHub Pages).
-    // English is the default language; Russian is applied from the RU dictionary below.
-    // The choice is remembered in localStorage('lang') - the same key the web UI uses.
-    // Release assets and the version badge are read from the GitHub Releases API;
-    // when the API is unavailable the page keeps its static links to the Releases page.
+    // Page logic for the xrayGOUI landing site (GitHub Pages).
+    // Localization lives in i18n.js; release assets and the version badge are
+    // read from the GitHub Releases API. When the API is unavailable the page
+    // keeps its static links to the Releases page.
 
     (function () {
+      'use strict';
+
       var REPO = 'pahaone/xrayGOUI';
       var API_LATEST = 'https://api.github.com/repos/' + REPO + '/releases/latest';
 
-      // Texts rendered by the script itself.
-      var STR = {
-        en: {
-          badgeFallback: 'Portable • Windows & Linux • Go',
-          badgeVersion: 'v{tag} • Portable • Windows & Linux',
-          relFallback: 'Latest release assets and SHA256 digests are on the Releases page.',
-          relLatest: 'Latest release: v{tag} — Windows x64 ({win}) · Linux x64 ({lin})',
-          relLatestPlain: 'Latest release: v{tag}',
-          size: '{mb} MB'
-        },
-        ru: {
-          badgeFallback: 'Portable • Windows & Linux • Go',
-          badgeVersion: 'v{tag} • Portable • Windows & Linux',
-          relFallback: 'Файлы последнего релиза и контрольные суммы SHA256 — на странице Releases.',
-          relLatest: 'Последний релиз: v{tag} — Windows x64 ({win}) · Linux x64 ({lin})',
-          relLatestPlain: 'Последний релиз: v{tag}',
-          size: '{mb} МБ'
-        }
-      };
-
-      // Russian translations (English is taken from the markup itself).
-      var RU = {
-        'meta.title': 'xrayGOUI — портативный Web UI-клиент для Xray-core (VLESS, REALITY, AmneziaWG)',
-        'meta.description': 'Портативный GUI и веб-интерфейс для клиента Xray-core на Windows и Linux. VLESS, REALITY, Hysteria2, AmneziaWG (AWG 3.1), Trojan, VMess и Shadowsocks — без установки и без прав администратора.',
-        'meta.ogTitle': 'xrayGOUI — портативный Web UI-клиент для Xray-core',
-        'meta.ogDescription': 'Запускайте VLESS, REALITY, Hysteria2 и AmneziaWG на Windows или Linux из одной портативной папки. Без установки, без прав администратора и без ручной правки JSON-конфигов.',
-
-        'hero.subtitle': 'Портативный GUI и веб-интерфейс для <strong>Xray-core</strong>. Запускайте VLESS, REALITY, Hysteria2 и AmneziaWG на Windows и Linux — без установки, без прав администратора и без ручной правки JSON-конфигов.',
-        'hero.dlWin': 'Скачать для Windows (x64)',
-        'hero.dlLinux': 'Скачать для Linux (x64)',
-        'hero.github': 'Репозиторий на GitHub',
-
-        'shot.main.alt': 'Главный экран xrayGOUI с профилем VLESS + REALITY',
-        'shot.main.caption': 'Главный экран — профили, редактор VLESS / REALITY, счётчики трафика в реальном времени и переключение профилей в один клик.',
-
-        'card1.title': 'Все современные протоколы',
-        'card1.desc': 'VLESS (XTLS-RPRX-Vision, REALITY, TLS), VMess, Trojan, Shadowsocks, Hysteria2 и AmneziaWG (AWG 3.1).',
-        'card2.title': 'AmneziaWG без TUN-адаптера',
-        'card2.desc': 'Туннели AWG работают внутри приложения на userspace-сетевом стеке — без прав администратора, без изменений в системе и без установки чего-либо в ОС.',
-        'card3.title': 'По-настоящему портативно',
-        'card3.desc': 'Одна папка с ядром Xray, geo-данными и веб-интерфейсом. Профили, настройки и логи лежат в data\\ рядом с исполняемым файлом — в %APPDATA% ничего не пишется.',
-        'card4.title': 'Правила маршрутизации',
-        'card4.desc': 'Разделение трафика по домену, тегу geosite.dat / geoip.dat, IP/CIDR, порту, протоколу или сети: блокировать, пустить напрямую или через прокси.',
-        'card5.title': 'Статистика и speed test',
-        'card5.desc': 'Счётчики up/down по каждому профилю прямо из gRPC API Xray плюс встроенный тест скорости загрузки через запущенный прокси.',
-        'card6.title': 'Локально и безопасно',
-        'card6.desc': 'Слушает только loopback (127.0.0.1:8899), защита от CSRF и DNS-rebinding, строгий CSP. Интерфейс на русском и английском.',
-
-        'install.title': 'Установка или обновление одной командой (Windows, PowerShell)',
-        'install.hint': 'Скрипт спросит папку установки (Enter — использовать текущую), скачает последний релиз с GitHub, проверит архив по SHA256, остановит запущенные xraygoui.exe / xray.exe и заменит xraygoui.exe, web\\ и Xray\\. Папки data\\ (профили, настройки), geodata\\ и остальные файлы не затрагиваются — одной и той же командой можно и поставить свежую копию, и обновить существующую.',
-        'install.copy': 'Копировать команду',
-        'install.copied': 'Скопировано!',
-        'install.source': 'Открыть install.ps1',
-
-        'quick.title': 'Быстрый старт без скрипта',
-        'quick.win.title': 'Windows',
-        'quick.win.1': '<strong>Скачайте</strong> последний архив <code>xraygoui-*-windows-x64.zip</code> (и, если хотите проверить, парный <code>.zip.sha256</code>) со страницы Releases.',
-        'quick.win.2': '<strong>Распакуйте</strong> его в любую папку: внутри уже есть ядро Xray, geo-данные и веб-интерфейс (папка полностью самодостаточна, в <code>%APPDATA%</code> ничего не пишется).',
-        'quick.win.3': '<strong>Запустите</strong> <code>xraygoui.exe</code> — интерфейс откроется на <a href="http://127.0.0.1:8899">127.0.0.1:8899</a>, приложение работает в системном трее. Вставьте ссылку <code>vless://…</code> (кнопка 📋) или создайте профиль, нажмите <strong>▶ Запустить</strong> и включите переключатель <strong>Системный прокси</strong>.',
-        'quick.linux.title': 'Linux',
-        'quick.linux.1': '<strong>Скачайте</strong> <code>xraygoui-*-linux-x64.zip</code> и его <code>.zip.sha256</code> со страницы Releases.',
-        'quick.linux.2': '<strong>Проверьте и распакуйте</strong> его в любую папку:',
-        'quick.linux.3': '<strong>Запустите</strong> <code>./xraygoui</code> — интерфейс откроется на <a href="http://127.0.0.1:8899">127.0.0.1:8899</a>. В графической сессии появится иконка в трее (DBus / StatusNotifier); на headless-сервере приложение работает без трея — используйте <code>-no-browser</code> и останавливайте процесс через <code>SIGTERM</code> / Ctrl+C.',
-        'quick.note': 'На Linux переключатель системного прокси и самообновление из интерфейса доступны только в Windows; сам Xray и веб-интерфейс работают одинаково на обеих платформах.',
-
-        'proto.title': 'Поддерживаемые протоколы и транспорты',
-        'proto.outbounds': 'Исходящие',
-        'proto.outbounds.value': 'VLESS (включая flow <code>xtls-rprx-vision</code>, REALITY, TLS), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG (AWG 3.1) и прямой (freedom) выход.',
-        'proto.transports': 'Транспорты',
-        'proto.transports.value': 'TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).',
-        'proto.inbound': 'Входящий',
-        'proto.inbound.value': 'Один mixed-порт, обслуживающий сразу HTTP и SOCKS5 (по умолчанию <code>127.0.0.1:10808</code>) — включайте его как системный прокси или указывайте в приложениях.',
-        'proto.import': 'Импорт и подписки',
-        'proto.import.value': 'Вставьте ссылку <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code> или <code>awg://</code> — либо добавьте URL подписки, и профили будут импортированы и обновляться по расписанию.',
-        'proto.updates': 'Обновления',
-        'proto.updates.value': 'Приложение раз в день проверяет GitHub на новый релиз ядра Xray и новую сборку xrayGOUI; установка — только по вашей команде, после проверки SHA256, с сохранением <code>data\\</code> и <code>geodata\\</code>. Файлы <code>geoip.dat</code> / <code>geosite.dat</code> обновляются автоматически.',
-
-        'gallery.title': 'Скриншоты',
-        'shot.gallery.main.alt': 'Главный экран xrayGOUI',
-        'shot.gallery.main.caption': 'Главный экран — профили и редактор VLESS / REALITY',
-        'shot.gallery.routing.alt': 'Диалог маршрутизации xrayGOUI',
-        'shot.gallery.routing.caption': 'Диалог маршрутизации — правила по домену, geosite / geoip, IP/CIDR, порту и протоколу',
-
-        'links.releases': 'Все релизы',
-        'links.readme': 'Документация (README)',
-        'links.changelog': 'Список изменений',
-        'links.license': 'Лицензия (Apache-2.0)',
-
-        'footer.license': 'Лицензия <a href="https://github.com/pahaone/xrayGOUI/blob/main/LICENSE">Apache-2.0</a> · исходный код на <a href="https://github.com/pahaone/xrayGOUI">GitHub (pahaone/xrayGOUI)</a>',
-        'footer.disclaimer': 'Проект не связан с авторами Xray-core.'
-      };
-
-      var SITE = 'https://pahaone.github.io/xrayGOUI/';
-      var EN_TITLE = '', EN_DESC = '', EN_OG_TITLE = '', EN_OG_DESC = '';
-      var EN_TEXT = {}, EN_HTML = {}, EN_ALT = {};
-      var state = { lang: 'en', release: null };
-
-      function qsa(selector) {
-        return Array.prototype.slice.call(document.querySelectorAll(selector));
-      }
-
-      function hasKey(obj, key) {
-        return Object.prototype.hasOwnProperty.call(obj, key);
-      }
-
-      function metaContent(name) {
-        var el = document.querySelector('meta[name="' + name + '"]');
-        return el ? (el.getAttribute('content') || '') : '';
-      }
-
-      function setMetaContent(name, value) {
-        var el = document.querySelector('meta[name="' + name + '"]');
-        if (el && value) el.setAttribute('content', value);
-      }
-
-      function propertyContent(prop) {
-        var el = document.querySelector('meta[property="' + prop + '"]');
-        return el ? (el.getAttribute('content') || '') : '';
-      }
-
-      function setPropertyContent(prop, value) {
-        var el = document.querySelector('meta[property="' + prop + '"]');
-        if (el && value) el.setAttribute('content', value);
-      }
-
-      // English is the default language; only an explicit choice of 'ru' switches it.
-      function detectLang() {
-        var fromQuery = '';
-        try {
-          fromQuery = (new URLSearchParams(window.location.search).get('lang') || '').toLowerCase();
-        } catch (e) { fromQuery = ''; }
-        if (fromQuery === 'ru' || fromQuery === 'en') return fromQuery;
-        try {
-          if (window.localStorage.getItem('lang') === 'ru') return 'ru';
-        } catch (e) { /* localStorage may be unavailable (file://, private mode) */ }
-        return 'en';
-      }
-
-      function collectOriginals() {
-        qsa('[data-i18n]').forEach(function (el) {
-          EN_TEXT[el.getAttribute('data-i18n')] = el.textContent;
-        });
-        qsa('[data-i18n-html]').forEach(function (el) {
-          EN_HTML[el.getAttribute('data-i18n-html')] = el.innerHTML;
-        });
-        qsa('[data-i18n-alt]').forEach(function (el) {
-          EN_ALT[el.getAttribute('data-i18n-alt')] = el.getAttribute('alt') || '';
-        });
-        EN_TITLE = document.title;
-        EN_DESC = metaContent('description');
-        EN_OG_TITLE = propertyContent('og:title');
-        EN_OG_DESC = propertyContent('og:description');
-      }
+      var release = null;
 
       function fmtSize(bytes) {
         var mb = bytes / (1024 * 1024);
         var num = mb >= 10 ? mb.toFixed(0) : mb.toFixed(1);
-        if (state.lang === 'ru') num = num.replace('.', ',');
-        return STR[state.lang].size.replace('{mb}', num);
+        if (I18N.lang === 'ru') num = num.replace('.', ',');
+        return I18N.str[I18N.lang].size.replace('{mb}', num);
       }
 
       function renderRelease() {
-        var s = STR[state.lang];
+        var s = I18N.str[I18N.lang] || I18N.str.en;
         var badge = document.getElementById('version-badge');
         var line = document.getElementById('release-line');
-        var rel = state.release;
         if (badge) {
-          badge.textContent = rel ? s.badgeVersion.replace('{tag}', rel.tag) : s.badgeFallback;
+          badge.textContent = release ? s.badgeVersion.replace('{tag}', release.tag) : s.badgeFallback;
         }
         if (!line) return;
-        if (!rel) {
+        if (!release) {
           line.textContent = s.relFallback;
           return;
         }
-        if (rel.win && rel.lin && rel.win.size && rel.lin.size) {
+        if (release.win && release.lin && release.win.size && release.lin.size) {
           line.textContent = s.relLatest
-            .replace('{tag}', rel.tag)
-            .replace('{win}', fmtSize(rel.win.size))
-            .replace('{lin}', fmtSize(rel.lin.size));
+            .replace('{tag}', release.tag)
+            .replace('{win}', fmtSize(release.win.size))
+            .replace('{lin}', fmtSize(release.lin.size));
         } else {
-          line.textContent = s.relLatestPlain.replace('{tag}', rel.tag);
+          line.textContent = s.relLatestPlain.replace('{tag}', release.tag);
         }
-      }
-
-      function applyLang(lang) {
-        state.lang = lang === 'ru' ? 'ru' : 'en';
-        var ru = state.lang === 'ru';
-        document.documentElement.setAttribute('lang', state.lang);
-
-        document.title = (ru && RU['meta.title']) || EN_TITLE;
-        setMetaContent('description', (ru && RU['meta.description']) || EN_DESC);
-        setPropertyContent('og:title', (ru && RU['meta.ogTitle']) || EN_OG_TITLE);
-        setPropertyContent('og:description', (ru && RU['meta.ogDescription']) || EN_OG_DESC);
-        setPropertyContent('og:locale', ru ? 'ru_RU' : 'en_US');
-        setPropertyContent('og:image', SITE + 'screens/main-' + state.lang + '.png');
-        setMetaContent('twitter:image', SITE + 'screens/main-' + state.lang + '.png');
-
-        qsa('[data-i18n]').forEach(function (el) {
-          var key = el.getAttribute('data-i18n');
-          if (ru && hasKey(RU, key)) {
-            el.textContent = RU[key];
-          } else if (hasKey(EN_TEXT, key)) {
-            el.textContent = EN_TEXT[key];
-          }
-        });
-        qsa('[data-i18n-html]').forEach(function (el) {
-          var key = el.getAttribute('data-i18n-html');
-          if (ru && hasKey(RU, key)) {
-            el.innerHTML = RU[key];
-          } else if (hasKey(EN_HTML, key)) {
-            el.innerHTML = EN_HTML[key];
-          }
-        });
-        qsa('[data-i18n-alt]').forEach(function (el) {
-          var key = el.getAttribute('data-i18n-alt');
-          if (ru && hasKey(RU, key)) {
-            el.setAttribute('alt', RU[key]);
-          } else if (hasKey(EN_ALT, key)) {
-            el.setAttribute('alt', EN_ALT[key]);
-          }
-        });
-        qsa('[data-shot]').forEach(function (img) {
-          img.setAttribute('src', 'screens/' + img.getAttribute('data-shot') + '-' + state.lang + '.png');
-        });
-        qsa('.lang-btn').forEach(function (btn) {
-          btn.setAttribute('aria-pressed', btn.getAttribute('data-lang') === state.lang ? 'true' : 'false');
-        });
-
-        renderRelease();
       }
 
       function loadRelease() {
@@ -566,18 +231,18 @@ cd xraygoui</pre>
               }
               return null;
             }
-            state.release = {
+            release = {
               tag: String(rel.tag_name).replace(/^v/i, ''),
               win: find(/windows-x64\.zip$/i),
               lin: find(/linux-x64\.zip$/i)
             };
             var dlWin = document.getElementById('dl-win');
             var dlLinux = document.getElementById('dl-linux');
-            if (dlWin && state.release.win && state.release.win.browser_download_url) {
-              dlWin.setAttribute('href', state.release.win.browser_download_url);
+            if (dlWin && release.win && release.win.browser_download_url) {
+              dlWin.setAttribute('href', release.win.browser_download_url);
             }
-            if (dlLinux && state.release.lin && state.release.lin.browser_download_url) {
-              dlLinux.setAttribute('href', state.release.lin.browser_download_url);
+            if (dlLinux && release.lin && release.lin.browser_download_url) {
+              dlLinux.setAttribute('href', release.lin.browser_download_url);
             }
             renderRelease();
           })
@@ -588,13 +253,9 @@ cd xraygoui</pre>
       }
 
       function initLangButtons() {
-        qsa('.lang-btn').forEach(function (btn) {
+        Array.prototype.slice.call(document.querySelectorAll('.lang-btn')).forEach(function (btn) {
           btn.addEventListener('click', function () {
-            var lang = btn.getAttribute('data-lang') === 'ru' ? 'ru' : 'en';
-            try {
-              window.localStorage.setItem('lang', lang);
-            } catch (e) { /* storage is optional */ }
-            applyLang(lang);
+            I18N.setLang(btn.getAttribute('data-lang') === 'ru' ? 'ru' : 'en', true);
           });
         });
       }
@@ -646,10 +307,10 @@ cd xraygoui</pre>
       }
 
       function init() {
-        collectOriginals();
         initLangButtons();
         initCopy();
-        applyLang(detectLang());
+        document.addEventListener('langchange', renderRelease);
+        I18N.setLang(I18N.detect(), false);
         loadRelease();
       }
 

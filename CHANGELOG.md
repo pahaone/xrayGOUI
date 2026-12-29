@@ -9,6 +9,11 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.31.4] - 2026-12-29
+
+### Changed
+- Landing page (`docs/`) split into three files, mirroring the `web/` layout: `index.html` (markup only), `style.css` (all styles, was an inline `<style>` block) and `i18n.js` (the Russian dictionary, the strings rendered by the script and the localization engine: `I18N.detect()` / `setLang()` / `apply()`, language-dependent screenshots and meta tags). `index.html` keeps only the page logic — GitHub Releases lookup, version badge, copy-command button, language switch wiring — and notifies it about a language change through the `langchange` DOM event. Behaviour, texts and screenshots are unchanged; with no inline CSS/JS left, a strict CSP can later be enabled without `'unsafe-inline'`.
+
 ## [1.31.3] - 2026-12-29
 
 ### Added
