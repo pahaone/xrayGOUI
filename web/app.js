@@ -695,9 +695,9 @@ function textField(key, label, attrs = '') {
   return `<label>${escapeHtml(label)}<input type="text" data-key="${key}" value="${v}" ${attrs}></label>`;
 }
 
-function numberField(key, label) {
+function numberField(key, label, attrs = '') {
   const v = state.current.spec[key] ?? '';
-  return `<label>${escapeHtml(label)}<input type="number" data-key="${key}" value="${v}" min="1" max="65535"></label>`;
+  return `<label>${escapeHtml(label)}<input type="number" data-key="${key}" value="${v}" min="1" max="65535" ${attrs}></label>`;
 }
 
 function textareaField(key, label) {
@@ -843,7 +843,7 @@ function renderSubFields() {
       sf.push(textField('awgPresharedKey', I18N.t('field.awgPresharedKey'), 'placeholder="base64"'));
       sf.push(textField('awgAddress', I18N.t('field.awgAddress'), 'placeholder="10.8.1.2/32"'));
       sf.push(textField('awgDns', I18N.t('field.awgDns'), 'placeholder="1.1.1.1"'));
-      sf.push(textField('awgMtu', 'MTU', 'placeholder="1420"'));
+      sf.push(numberField('awgMtu', 'MTU', 'placeholder="1420"'));
       sf.push(textField('awgAllowedIps', 'AllowedIPs', 'placeholder="0.0.0.0/0, ::/0"'));
       sf.push(textField('awgKeepalive', 'PersistentKeepalive', 'placeholder="25"'));
     }

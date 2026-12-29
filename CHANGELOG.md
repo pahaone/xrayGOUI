@@ -9,6 +9,12 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.31.2] - 2026-12-29
+
+### Fixed
+- AmneziaWG profile form: the MTU input was a text field, so after the form collected its values `awgMtu` was sent as a string and both the JSON tab (`/api/profiles/convert`) and saving failed with "json: cannot unmarshal string into Go struct field .spec.awgMtu of type int". MTU is now a number input (like the port field); `numberField` accepts extra attributes so the placeholder is kept.
+- The `err.badAwgMtu` message (RU/EN) now matches the actual server-side validation (0–65535, empty = default 1420) instead of the incorrect 576–65535 range.
+
 ## [1.31.1] - 2026-12-29
 
 ### Changed
