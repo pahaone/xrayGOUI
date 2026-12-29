@@ -8,6 +8,8 @@
 
 *Read this in other languages: [Русский](README_RU.md)*
 
+**Website:** <https://pahaone.github.io/xrayGOUI/> · **Releases:** <https://github.com/pahaone/xrayGOUI/releases/latest>
+
 A **portable** client for the [Xray](https://xtls.github.io/en/) core with a web interface — run **VLESS / REALITY / Hysteria2 / AmneziaWG / Trojan / Shadowsocks / VMess** on Windows or Linux without installing anything. Download the zip, unpack, launch `xraygoui.exe` (Windows) or `xraygoui` (Linux). No Go, no config files to hand-edit.
 
 ## Quick start

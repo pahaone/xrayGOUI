@@ -9,6 +9,17 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.31.3] - 2026-12-29
+
+### Added
+- Project website on GitHub Pages: `docs/index.html` is published from `main` / `docs` at <https://pahaone.github.io/xrayGOUI/> — English by default with a Russian switch (RU dictionary inside the page, the choice is kept in `localStorage('lang')`), screenshots follow the language (`screens/*-en.png` / `screens/*-ru.png`).
+- The landing page reads the GitHub Releases API: the version badge shows the latest tag and the Windows / Linux buttons point directly at `xraygoui-<version>-windows-x64.zip` / `-linux-x64.zip` (falls back to the Releases page when the API is unavailable); the one-line PowerShell installer can be copied with a button.
+- Landing page content: hero, main screenshot, feature cards, one-command install, quick start for Windows and Linux, supported protocols and transports, screenshot gallery, Open Graph / Twitter / Schema.org metadata, `docs/favicon.ico` and `docs/.nojekyll`.
+- `README.md` / `README_RU.md`: link to the project website.
+
+### Fixed
+- `docs/index.html` was rebuilt from scratch: its Cyrillic text had been destroyed by a wrong encoding (32 U+FFFD replacement characters) and every link was a placeholder (`https://github.com`, `https://githubusercontent.com`, `https://github.io`); the page is now UTF-8 with real repository, release, installer and license URLs.
+
 ## [1.31.2] - 2026-12-29
 
 ### Fixed

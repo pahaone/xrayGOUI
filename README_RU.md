@@ -8,6 +8,8 @@
 
 *Read this in other languages: [English](README.md)*
 
+**Сайт проекта:** <https://pahaone.github.io/xrayGOUI/> · **Релизы:** <https://github.com/pahaone/xrayGOUI/releases/latest>
+
 **Портативный** клиент ядра [Xray](https://xtls.github.io/en/) с веб-интерфейсом — запускайте **VLESS / REALITY / Hysteria2 / AmneziaWG / Trojan / Shadowsocks / VMess** на Windows или Linux без установки. Скачайте архив, распакуйте, запустите `xraygoui.exe` (Windows) или `xraygoui` (Linux). Ни Go, ни ручной правки конфигов не требуется.
 
 ## Быстрый старт
