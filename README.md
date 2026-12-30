@@ -84,7 +84,7 @@ AmneziaWG profiles run the tunnel **in-process** via [amneziawg-go](https://gith
 - **Zero install** — a single portable folder; move it to any Windows PC and it keeps working. All data lives in `data\` next to the executable.
 - **Import from a link** — paste a `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `vpn://` or `awg://` share link and the profile is created for you.
 - **AmneziaWG without a TUN adapter** — AWG tunnels run inside the app on a userspace network stack: no administrator rights, no system network changes.
-- **Subscriptions** — add a subscription URL (🔗) and profiles are imported and refreshed on a schedule.
+- **Subscriptions** — add a subscription URL (🔗) and profiles are imported and refreshed on a schedule. Every profile is shown under the inbound title of its link (`🇫🇮 firstVLESS`, `🇩🇪 deepVLESS`) in the order the subscription returns them; an AmneziaWG link carries no name, so its profile is labelled `AmneziaWG-N` (N — the position of the link in the subscription). Emoji flags are drawn as real flags by the bundled `web/fonts/TwemojiCountryFlags.woff2`, so they look the same on every system.
 - **Routing rules** — the 🔀 dialog splits traffic per domain, `geosite.dat` / `geoip.dat` tag, IP/CIDR, port, protocol and network: block, send direct, or route through the proxy. Two presets (private IPs, BitTorrent) ship enabled.
 - **Live traffic stats & speed test** — per-profile uplink/downlink counters read straight from Xray's gRPC API, plus a built-in ⚡ download speed test through the running proxy.
 - **Auto geo data** — `geoip.dat` / `geosite.dat` are downloaded and refreshed automatically.
@@ -135,7 +135,7 @@ xrayGOUI\
 ├── xraygoui.exe        — the GUI (web server)
 ├── Xray\               — Xray binary (+ geoip.dat / geosite.dat, migrated to geodata\)
 ├── geodata\            — geoip.dat / geosite.dat (downloaded automatically)
-├── web\                — frontend (index.html, app.js, i18n.js, style.css, favicon.ico)
+├── web\                — frontend (index.html, app.js, i18n.js, style.css, favicon.ico, fonts\TwemojiCountryFlags.woff2)
 ├── data\               — application data (created automatically)
 │   ├── settings.json   — global settings (mixed port, DNS, routing, auth)
 │   ├── geodata.json    — geo data download settings (URLs, interval)
@@ -222,7 +222,7 @@ The Xray core is not part of the repository: the workflow downloads the latest s
 | GET | `/api/status` | Xray status, mixed port, system proxy, foreign Xray processes on the mixed port |
 | GET/PUT | `/api/settings` | global settings |
 | GET/PUT | `/api/routing` | routing rules (shared by all profiles) |
-| GET/POST | `/api/profiles` | list / create profiles |
+| GET/POST | `/api/profiles` | list / create profiles (a list item carries `displayName` — the inbound title of the link — and `order`, the position of the link in the subscription) |
 | GET/PUT/DELETE | `/api/profiles/{name}` | read / update / delete |
 | POST | `/api/profiles/import` | create a profile from a share link |
 | GET | `/api/profiles/{name}/fullconfig` | generated Xray config (read-only) |

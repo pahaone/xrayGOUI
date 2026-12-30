@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 
 	"xraygoui/internal/config"
@@ -174,7 +175,11 @@ func (s *Server) handlePutRouting(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, spec)
 }
 
-// handleListProfiles lists the profiles.
+// handleListProfiles lists the profiles. Every item carries the display name
+// (the inbound title of the subscription, e.g. "🇫🇮 firstVLESS", falling back
+// to the profile name) and the display order: subscription profiles are
+// ordered by the position of their link in the subscription response, manual
+// profiles come first and are ordered by name.
 func (s *Server) handleListProfiles(w http.ResponseWriter, _ *http.Request) {
 	list, err := s.store.ListProfiles()
 	if err != nil {
@@ -183,20 +188,50 @@ func (s *Server) handleListProfiles(w http.ResponseWriter, _ *http.Request) {
 	}
 	items := make([]map[string]any, 0, len(list))
 	for _, p := range list {
+		display := p.DisplayName
+		if display == "" {
+			display = p.Name
+		}
 		item := map[string]any{
-			"name":     p.Name,
-			"protocol": config.OutboundProtocol(p.Outbound),
-			"sub":      false,
-			"subName":  "",
-			"subId":    "",
+			"name":        p.Name,
+			"displayName": display,
+			"order":       -1,
+			"protocol":    config.OutboundProtocol(p.Outbound),
+			"sub":         false,
+			"subName":     "",
+			"subId":       "",
 		}
 		if src := s.subs.ProfileSourceOf(p.Name); src != nil {
 			item["sub"] = true
 			item["subName"] = src.SubscriptionName
 			item["subId"] = src.SubscriptionID
+			item["order"] = src.Order
 		}
 		items = append(items, item)
 	}
+	sort.SliceStable(items, func(i, j int) bool {
+		a, b := items[i], items[j]
+		as, _ := a["sub"].(bool)
+		bs, _ := b["sub"].(bool)
+		if as != bs {
+			return !as // manual profiles first
+		}
+		if as {
+			an, _ := a["subName"].(string)
+			bn, _ := b["subName"].(string)
+			if an != bn {
+				return an < bn
+			}
+			ao, _ := a["order"].(int)
+			bo, _ := b["order"].(int)
+			if ao != bo {
+				return ao < bo
+			}
+		}
+		an, _ := a["name"].(string)
+		bn, _ := b["name"].(string)
+		return an < bn
+	})
 	writeJSON(w, http.StatusOK, items)
 }
 
@@ -204,16 +239,20 @@ func (s *Server) handleListProfiles(w http.ResponseWriter, _ *http.Request) {
 // (for the JSON editor) plus the flat spec view (for the form). The routing
 // rules are global (GET/PUT /api/routing) and not part of a profile.
 type profileView struct {
-	Name     string              `json:"name"`
-	Outbound map[string]any      `json:"outbound"`
-	Spec     config.OutboundSpec `json:"spec"`
+	Name string `json:"name"`
+	// DisplayName is the title shown in the web UI (the inbound name from the
+	// subscription link); empty means the name itself is shown.
+	DisplayName string              `json:"displayName,omitempty"`
+	Outbound    map[string]any      `json:"outbound"`
+	Spec        config.OutboundSpec `json:"spec"`
 }
 
 func newProfileView(p *config.Profile) profileView {
 	return profileView{
-		Name:     p.Name,
-		Outbound: p.Outbound,
-		Spec:     config.SpecFromXray(p.Outbound),
+		Name:        p.Name,
+		DisplayName: p.DisplayName,
+		Outbound:    p.Outbound,
+		Spec:        config.SpecFromXray(p.Outbound),
 	}
 }
 
@@ -404,7 +443,7 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, key)
 		return
 	}
-	p := &config.Profile{Name: name, Outbound: ob}
+	p := &config.Profile{Name: name, DisplayName: cur.DisplayName, Outbound: ob}
 	if err := s.store.SaveProfile(p); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -446,8 +485,10 @@ func (s *Server) handleConvertProfile(w http.ResponseWriter, r *http.Request) {
 
 // handleImportProfile creates a profile from an Xray share link pasted from
 // the clipboard (vless://, vmess://, trojan://, ss://). The body carries the
-// link and an optional profile name (taken from the link fragment when empty).
-// On a name collision a numeric suffix (-2, -3, ...) is appended.
+// link and an optional profile name; when it is empty the name is derived
+// from the link title (the inbound name, e.g. "🇫🇮 firstVLESS" makes the
+// profile "firstVLESS" with the title shown as its display name). On a name
+// collision a numeric suffix (-2, -3, ...) is appended.
 func (s *Server) handleImportProfile(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Link string `json:"link"`
@@ -457,13 +498,30 @@ func (s *Server) handleImportProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	name, ob, err := config.ParseShareLink(body.Link)
+	linkName, ob, err := config.ParseShareLink(body.Link)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "err.badShareLink", map[string]string{"msg": err.Error()})
 		return
 	}
-	if body.Name != "" {
-		name = body.Name
+	name := body.Name
+	displayName := ""
+	if name == "" {
+		title := config.ShareLinkTitle(body.Link)
+		if title == "" {
+			title = linkName // AmneziaWG keeps the name inside the payload
+		}
+		if title == "" && config.OutboundProtocol(ob) == "amneziawg" {
+			// An AmneziaWG link carries no name at all: the profile is
+			// called after the protocol (a collision gets "-2", "-3", ...).
+			title = "AmneziaWG"
+		}
+		name = config.ProfileSlug(title)
+		if name == "" {
+			name = linkName // already ASCII-sanitized
+		}
+		if title != name {
+			displayName = title
+		}
 	}
 	if name == "" {
 		writeError(w, http.StatusBadRequest, "err.emptyProfileName")
@@ -473,14 +531,15 @@ func (s *Server) handleImportProfile(w http.ResponseWriter, r *http.Request) {
 	if len(name) > 56 {
 		name = name[:56]
 	}
+	base := name
 	for i := 2; s.store.ProfileExists(name); i++ {
-		name = fmt.Sprintf("%s-%d", name, i)
+		name = fmt.Sprintf("%s-%d", base, i)
 	}
 	if key, args := checkOutbound(ob); key != "" {
 		writeError(w, http.StatusBadRequest, key, args)
 		return
 	}
-	p := &config.Profile{Name: name, Outbound: ob}
+	p := &config.Profile{Name: name, DisplayName: displayName, Outbound: ob}
 	if err := s.store.SaveProfile(p); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

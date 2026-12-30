@@ -82,6 +82,86 @@ func SanitizeProfileName(fragment string) string {
 	return s
 }
 
+// maxTitleRunes caps the display title of a share link (the same 64
+// characters that a profile name is limited to, see validateName).
+const maxTitleRunes = 64
+
+// ShareLinkTitle extracts the human-readable title of a share link: the
+// percent-decoded fragment (the part after "#") cut at the first "?" — panels
+// append their own parameters there (e.g. "?serverDescription=Y2Ru"). Unlike
+// SanitizeProfileName it keeps any Unicode (emoji flags, Cyrillic), so
+// "vless://…#🇫🇮 firstVLESS?serverDescription=…" yields "🇫🇮 firstVLESS".
+// An empty string means the link carries no title.
+func ShareLinkTitle(link string) string {
+	link = strings.TrimSpace(strings.TrimPrefix(link, "\ufeff"))
+	i := strings.Index(link, "#")
+	if i < 0 {
+		return ""
+	}
+	frag := link[i+1:]
+	if decoded, err := url.PathUnescape(frag); err == nil {
+		frag = decoded
+	}
+	if j := strings.IndexByte(frag, '?'); j >= 0 {
+		frag = frag[:j]
+	}
+	// Control characters would break the web UI: drop them, tabs and line
+	// breaks behave like spaces.
+	frag = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t' || r == '\n' || r == '\r':
+			return ' '
+		case r < 0x20 || r == 0x7f:
+			return -1
+		}
+		return r
+	}, frag)
+	return truncateRunes(strings.Join(strings.Fields(frag), " "), maxTitleRunes)
+}
+
+// truncateRunes cuts s to at most n runes without splitting a UTF-8 sequence.
+func truncateRunes(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	count := 0
+	for i := range s {
+		if count == n {
+			return s[:i]
+		}
+		count++
+	}
+	return s
+}
+
+// ProfileSlug turns a display title into a profile name (see validateName):
+// ASCII letters, digits and . _ - are kept, a run of any other characters
+// (emoji, spaces, punctuation) becomes a single "-", the result is trimmed to
+// 56 characters so a numeric collision suffix still fits. "🇫🇮 firstVLESS"
+// yields "firstVLESS"; an empty result means the title has no usable ASCII
+// part and the caller has to pick a fallback name.
+func ProfileSlug(title string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range title {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') ||
+			r == '.' || r == '_' || r == '-' {
+			b.WriteRune(r)
+			dash = false
+			continue
+		}
+		if !dash && b.Len() > 0 {
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	s := strings.Trim(b.String(), "-._")
+	if len(s) > 56 {
+		s = strings.TrimRight(s[:56], "-._")
+	}
+	return s
+}
+
 // parseUserPassLink parses a vless:// or trojan:// link. The userinfo of the
 // URL carries the credentials: the UUID for vless, the password for trojan.
 func parseUserPassLink(rest, protocol string) (map[string]any, error) {

@@ -3,7 +3,9 @@ package config
 import (
 	"encoding/base64"
 	"encoding/json"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // The share links from the user's examples (vless over xhttp/reality,
@@ -605,6 +607,109 @@ func TestParseOutboundFlattensLegacySettings(t *testing.T) {
 	settings, _ = ob["settings"].(map[string]any)
 	if settings["address"] != "flat.example.com" || settings["id"] != "flat-id" {
 		t.Errorf("flat settings changed: %v", settings)
+	}
+}
+
+// TestShareLinkTitle checks the display title of a link: the fragment is
+// percent-decoded, the panel's own "?..." parameters are cut off, emoji flags
+// and other Unicode survive, control characters and extra spaces are cleaned.
+func TestShareLinkTitle(t *testing.T) {
+	cases := []struct {
+		name string
+		link string
+		want string
+	}{
+		{
+			"percent-encoded flag",
+			"vless://7f64f62d-d3cb-4abc-81b8-2edd361978c1@first.psyching.net:443?type=tcp#%F0%9F%87%AB%F0%9F%87%AE%20firstVLESS",
+			"🇫🇮 firstVLESS",
+		},
+		{
+			"plain flag with panel parameters",
+			"vless://7f64f62d-d3cb-4abc-81b8-2edd361978c1@first.psyching.net:443?type=tcp#🇫🇮 firstVLESS?serverDescription=Y2Ru",
+			"🇫🇮 firstVLESS",
+		},
+		{
+			"ascii title",
+			linkVlessXhttpReality,
+			"firstVLESS-deskTop",
+		},
+		{
+			"dirty fragment",
+			linkVlessDirtyFragment,
+			"deepXHTTP-deskTop",
+		},
+		{
+			"whitespace and control characters",
+			"vless://id@h:443?type=tcp#%20%20deep%09VLESS%0A%07",
+			"deep VLESS",
+		},
+		{
+			"cyrillic title",
+			"vless://id@h:443?type=tcp#Финляндия",
+			"Финляндия",
+		},
+		{
+			"no fragment",
+			"vless://id@h:443?type=tcp",
+			"",
+		},
+		{
+			"empty fragment",
+			"vless://id@h:443?type=tcp#",
+			"",
+		},
+	}
+	for _, c := range cases {
+		if got := ShareLinkTitle(c.link); got != c.want {
+			t.Errorf("%s: ShareLinkTitle = %q, want %q", c.name, got, c.want)
+		}
+	}
+	// A too long title is cut to 64 runes, never in the middle of a rune.
+	long := ShareLinkTitle("vless://id@h:443?type=tcp#" + strings.Repeat("🇫🇮", 40))
+	if got := utf8.RuneCountInString(long); got != maxTitleRunes {
+		t.Errorf("long title = %d runes, want %d", got, maxTitleRunes)
+	}
+	if !utf8.ValidString(long) {
+		t.Errorf("long title is not valid UTF-8: %q", long)
+	}
+}
+
+// TestProfileSlug checks the folder name derived from a display title: emoji
+// and spaces never reach the name, the result always satisfies validateName.
+func TestProfileSlug(t *testing.T) {
+	cases := []struct {
+		title string
+		want  string
+	}{
+		{"🇫🇮 firstVLESS", "firstVLESS"},
+		{"first VLESS", "first-VLESS"},
+		{"🇳🇱 Netherlands #2 (Amsterdam)", "Netherlands-2-Amsterdam"},
+		{"deep_xhttp.v2", "deep_xhttp.v2"},
+		{"  spaced  out  ", "spaced-out"},
+		{"Финляндия", ""},
+		{"🇫🇮", ""},
+		{"", ""},
+	}
+	for _, c := range cases {
+		got := ProfileSlug(c.title)
+		if got != c.want {
+			t.Errorf("ProfileSlug(%q) = %q, want %q", c.title, got, c.want)
+		}
+		if got == "" {
+			continue
+		}
+		if err := validateName(got); err != nil {
+			t.Errorf("ProfileSlug(%q) = %q is not a valid name: %v", c.title, got, err)
+		}
+	}
+	// The slug is capped so a numeric collision suffix (-2, ...) still fits.
+	long := ProfileSlug("a" + strings.Repeat(" b", 80))
+	if len(long) > 56 {
+		t.Errorf("ProfileSlug of a long title = %d bytes, want <= 56", len(long))
+	}
+	if err := validateName(long); err != nil {
+		t.Errorf("long slug %q is not a valid name: %v", long, err)
 	}
 }
 

@@ -84,7 +84,7 @@ const I18N = {
       'proto.inbound': 'Входящий',
       'proto.inbound.value': 'Один mixed-порт, обслуживающий сразу HTTP и SOCKS5 (по умолчанию <code>127.0.0.1:10808</code>) — включайте его как системный прокси или указывайте в приложениях.',
       'proto.import': 'Импорт и подписки',
-      'proto.import.value': 'Вставьте ссылку <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code> или <code>awg://</code> — либо добавьте URL подписки, и профили будут импортированы и обновляться по расписанию.',
+      'proto.import.value': 'Вставьте ссылку <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code> или <code>awg://</code> — либо добавьте URL подписки, и профили будут импортированы и обновляться по расписанию; каждый профиль показывается под названием инбаунда из его ссылки (эмодзи-флаги — как настоящие флаги) в порядке подписки.',
       'proto.updates': 'Обновления',
       'proto.updates.value': 'Приложение раз в день проверяет GitHub на новый релиз ядра Xray и новую сборку xrayGOUI; установка — только по вашей команде, после проверки SHA256, с сохранением <code>data\\</code> и <code>geodata\\</code>. Файлы <code>geoip.dat</code> / <code>geosite.dat</code> обновляются автоматически.',
 

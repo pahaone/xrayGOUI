@@ -9,6 +9,28 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.32.0] - 2026-12-30
+
+### Added
+- Profile display names: the sidebar, the editor header, the status line, the switch toast and the delete confirmation show the inbound title of the subscription link (`🇫🇮 firstVLESS`, `🇩🇪 deepVLESS`) instead of the generated folder name. The new `displayName` field lives in `data/profiles/<name>/profile.json` and is returned by `GET /api/profiles` (as `displayName`, falling back to the profile name) and by the single-profile endpoints; the folder name (`name`) stays the API identifier, so routes, `last-profile` and the running profile keep working. Manual profiles and a profile created from a typed import name keep showing their name.
+- Subscription profiles are sorted by their position in the subscription response: the link index is stored as `order` in `source.json`, returned by `GET /api/profiles` and used by the list (manual profiles first, then per subscription by `order`). A reorder on the panel updates the order without touching the outbounds, so Xray is not restarted.
+- Country flag emoji are rendered as real flags: `web/fonts/TwemojiCountryFlags.woff2` (78 KB, from `country-flag-emoji-polyfill@0.1.10`, MIT; glyphs from Twemoji, CC-BY 4.0 — see `web/fonts/LICENSE-TwemojiCountryFlags.md`) is bundled with the app and wired through `@font-face` with `unicode-range: U+1F1E6-1F1FF` as the first `font-family`, so Windows/Chromium no longer shows `🇫🇮` as the letters "FI". Works offline; other characters are untouched.
+- `config.ShareLinkTitle(link)` — the Unicode title of a share link: percent-decoded fragment cut at the first `?` (panel parameters like `?serverDescription=…`), control characters dropped, whitespace collapsed, capped at 64 runes — and `config.ProfileSlug(title)` — the ASCII profile name for a title (`🇫🇮 firstVLESS` → `firstVLESS`).
+- An AmneziaWG link carries no name anywhere (no `#` fragment and no `# name` comment in its INI payload), so such a profile is labelled `AmneziaWG-N`, where N is the position of the link in the subscription (`AmneziaWG-7` for the 7th link); a real name from the panel takes priority once it appears. A manually imported AmneziaWG link without a name becomes the profile `AmneziaWG`.
+
+### Changed
+- Subscription sync binds a link to its profile by the link title first, then by the outbound hash, then by the positional legacy name (`<subscription>-N`), so profiles created by earlier versions keep their folder and only gain the display name and the order. An outbound change still updates the profile and restarts Xray only when it is the running one; a title/order-only change no longer triggers a restart.
+- Importing a share link names the profile after the title slug (`firstVLESS`) and keeps the title as its display name instead of falling back to `<subscription>-N` / `sub-N`; the fragment is decoded with any Unicode left intact.
+- Two inbounds with the same title get two profiles (`dualVLESS`, `dualVLESS-2`) that both keep the title as their display name and their own position.
+- `PUT /api/profiles/{name}` keeps the stored `displayName` (it used to be dropped on every save from the form or the JSON tab).
+- The sidebar ellipsizes long profile labels and shows the full label in a tooltip; `.badge` no longer shrinks.
+- `README.md` / `README_RU.md`: subscription display names, the `displayName` / `order` fields of `GET /api/profiles` and the bundled flag font; the landing page (`docs/`) mentions the inbound names, the flag rendering and the subscription order.
+
+### Fixed
+- Subscription profiles were listed in folder-name order (`-1, -10, -2, -3, …`): the order of the links in the subscription was never stored, so the sidebar order was wrong.
+- Inbounds whose link fragment starts with an emoji were saved as `first.psyching.net-1…N`: `SanitizeProfileName` returned an empty string for them and the numeric fallback name was used as the profile name.
+- Importing a share link resolved a name collision by appending to the already suffixed name, so the third import became `AmneziaWG-2-3`; the suffix is now derived from the base name (`AmneziaWG-3`).
+
 ## [1.31.5] - 2026-12-29
 
 ### Added

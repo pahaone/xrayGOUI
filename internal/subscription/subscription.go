@@ -60,8 +60,14 @@ type ProfileStore interface {
 // profile to the subscription link it was created from.
 type sourceInfo struct {
 	SubscriptionID string `json:"subscriptionId"`
-	RemoteName     string `json:"remoteName"`
-	Hash           string `json:"hash"`
+	// RemoteName is the identity of the link: its title as the panel shows it
+	// (e.g. "🇫🇮 firstVLESS") or a generated name when the link has none. It
+	// is also the profile display name (see config.Profile.DisplayName).
+	RemoteName string `json:"remoteName"`
+	Hash       string `json:"hash"`
+	// Order is the position of the link in the subscription response
+	// (0-based): the display order of the inbounds.
+	Order int `json:"order"`
 }
 
 // Manager fetches subscriptions and synchronizes their links into profiles.
@@ -156,6 +162,9 @@ type ProfileSource struct {
 	SubscriptionID   string
 	SubscriptionName string
 	RemoteName       string
+	// Order is the position of the link in the subscription response
+	// (0-based): the display order of the inbounds.
+	Order int
 }
 
 // ProfileSourceOf returns the subscription that created the profile, or nil
@@ -165,7 +174,7 @@ func (m *Manager) ProfileSourceOf(name string) *ProfileSource {
 	if s == nil {
 		return nil
 	}
-	src := &ProfileSource{SubscriptionID: s.SubscriptionID, RemoteName: s.RemoteName}
+	src := &ProfileSource{SubscriptionID: s.SubscriptionID, RemoteName: s.RemoteName, Order: s.Order}
 	m.storeMu.Lock()
 	list, err := m.load()
 	m.storeMu.Unlock()
@@ -429,10 +438,29 @@ func shareLinkLines(s string) []string {
 	return out
 }
 
+// linkEntry is one parsed link of a subscription response.
+type linkEntry struct {
+	identity string         // matching key: the link title or a generated name
+	title    string         // display title: link fragment, payload name or "AmneziaWG-N"
+	fallback string         // positional name ("<subscription>-N"): the old identity
+	outbound map[string]any // parsed Xray outbound
+	hash     string         // outboundHash(outbound)
+	order    int            // position of the link in the response (0-based)
+}
+
 // applyLinks synchronizes the parsed links into profiles:
-//   - a link whose remote name matches a managed profile overwrites it when
-//     the stored outbound differs from the link (manual edits are reverted);
-//   - a new link creates a profile (a name collision gets a numeric suffix);
+//   - the link title — the inbound name of the subscription, e.g.
+//     "🇫🇮 firstVLESS" — becomes the display name of the profile; an AmneziaWG
+//     link without any name is labelled "AmneziaWG-<position>"; the profile
+//     folder keeps its name so the profile stays addressable by the API;
+//   - a link whose title matches a managed profile updates it when the stored
+//     outbound or its metadata differs (manual edits are reverted); a profile
+//     created before titles were kept (or whose inbound was renamed by the
+//     panel) is adopted by the outbound hash or by its positional name
+//     ("<subscription>-N") instead of being recreated;
+//   - a new link creates a profile named after the title slug ("🇫🇮 firstVLESS"
+//     → "firstVLESS"; a name collision gets a numeric suffix);
+//   - the link position in the response is stored as the display order;
 //   - a managed profile whose link disappeared from the subscription is
 //     deleted (the running profile is skipped).
 func (m *Manager) applyLinks(sub *Subscription, links []string) error {
@@ -440,87 +468,119 @@ func (m *Manager) applyLinks(sub *Subscription, links []string) error {
 	if err != nil {
 		return err
 	}
-	// managed maps the profile name to its source info for this subscription.
+	// managed maps the profile name to its source info for this subscription;
+	// names keeps the ListProfiles (alphabetical) order, so the matching
+	// below is deterministic.
 	managed := map[string]sourceInfo{}
+	var names []string
 	taken := map[string]bool{}
 	for _, p := range profiles {
 		taken[p.Name] = true
 		if s := m.readSource(p.Name); s != nil && s.SubscriptionID == sub.ID {
 			managed[p.Name] = *s
+			names = append(names, p.Name)
 		}
 	}
 
-	subDefault := config.SanitizeProfileName(sub.Name)
-	present := map[string]bool{} // remote names seen in this response
-	for i, link := range links {
-		linkName, ob, err := config.ParseShareLink(link)
-		if err != nil {
-			continue // skip broken links instead of failing the whole update
-		}
-		base := linkName
-		if base == "" {
-			if subDefault != "" {
-				base = fmt.Sprintf("%s-%d", subDefault, i+1)
-			} else {
-				base = fmt.Sprintf("sub-%d", i+1)
-			}
-		}
-		present[base] = true
-		// Find the managed profile bound to this remote name.
+	entries := parseLinkEntries(sub, links)
+	claimed := map[string]bool{} // managed profiles bound to a link of this response
+	for _, e := range entries {
+		// Find the managed profile bound to this link: first by its title,
+		// then by the same outbound, then by the positional name the previous
+		// versions gave to links with a Unicode title (a profile created by
+		// an older version keeps its folder even when the panel also rotated
+		// the server of the link).
 		profileName := ""
 		var src sourceInfo
-		for name, s := range managed {
-			if s.RemoteName == base {
+		for _, name := range names {
+			if s := managed[name]; s.RemoteName == e.identity && !claimed[name] {
 				profileName, src = name, s
 				break
 			}
 		}
-		hash := outboundHash(ob)
+		if profileName == "" {
+			for _, name := range names {
+				if s := managed[name]; !claimed[name] && s.Hash == e.hash {
+					profileName, src = name, s
+					break
+				}
+			}
+		}
+		if profileName == "" && e.fallback != e.identity {
+			for _, name := range names {
+				if s := managed[name]; !claimed[name] && s.RemoteName == e.fallback {
+					profileName, src = name, s
+					break
+				}
+			}
+		}
 		if profileName != "" {
+			claimed[profileName] = true
+			cur, curErr := m.store.GetProfile(profileName)
 			// The subscription is the source of truth: overwrite the profile
 			// whenever its current outbound differs from the link, even when
 			// the link itself did not change since the last sync, so manual
 			// edits do not survive an update. An unchanged profile is not
 			// rewritten so the running Xray is not restarted on every sync.
-			changed := src.Hash != hash
-			if !changed {
-				cur, err := m.store.GetProfile(profileName)
-				changed = err != nil || cur == nil || outboundHash(cur.Outbound) != hash
+			obChanged := src.Hash != e.hash || curErr != nil || cur == nil ||
+				outboundHash(cur.Outbound) != e.hash
+			metaChanged := src.RemoteName != e.identity || src.Order != e.order ||
+				curErr != nil || cur == nil || cur.DisplayName != e.title
+			if !obChanged && !metaChanged {
+				continue
 			}
-			if changed {
-				p := &config.Profile{Name: profileName, Outbound: ob}
-				if err := m.store.SaveProfile(p); err != nil {
-					return err
-				}
-				m.writeSource(profileName, sourceInfo{sub.ID, base, hash})
-				if m.OnProfileChanged != nil {
-					m.OnProfileChanged(profileName)
-				}
+			ob := e.outbound
+			if !obChanged && cur != nil {
+				ob = cur.Outbound
+			}
+			p := &config.Profile{Name: profileName, DisplayName: e.title, Outbound: ob}
+			if err := m.store.SaveProfile(p); err != nil {
+				return err
+			}
+			m.writeSource(profileName, sourceInfo{
+				SubscriptionID: sub.ID, RemoteName: e.identity, Hash: e.hash, Order: e.order,
+			})
+			if obChanged && m.OnProfileChanged != nil {
+				m.OnProfileChanged(profileName)
 			}
 			continue
 		}
-		// Resolve a free name for the new profile.
-		name := base
-		if len(name) > 56 {
-			name = name[:56]
+		// New link: create the profile. The folder name comes from the title
+		// slug ("🇫🇮 firstVLESS" → "firstVLESS"), falling back to the generated
+		// identity when the title has no usable ASCII part.
+		slugSource := e.title
+		if slugSource == "" {
+			slugSource = e.identity
 		}
+		name := config.ProfileSlug(slugSource)
+		if name == "" {
+			name = "profile"
+		}
+		base := name
 		for n := 2; taken[name]; n++ {
-			name = fmt.Sprintf("%s-%d", name, n)
+			suffix := fmt.Sprintf("-%d", n)
+			trimmed := base
+			if cut := 56 - len(suffix); len(trimmed) > cut {
+				trimmed = trimmed[:cut]
+			}
+			name = trimmed + suffix
 		}
 		taken[name] = true
-		p := &config.Profile{Name: name, Outbound: ob}
+		p := &config.Profile{Name: name, DisplayName: e.title, Outbound: e.outbound}
 		if err := m.store.SaveProfile(p); err != nil {
 			return err
 		}
-		m.writeSource(name, sourceInfo{sub.ID, base, hash})
+		m.writeSource(name, sourceInfo{
+			SubscriptionID: sub.ID, RemoteName: e.identity, Hash: e.hash, Order: e.order,
+		})
 		if m.OnProfileChanged != nil {
 			m.OnProfileChanged(name)
 		}
 	}
 
 	// Remove the managed profiles whose links disappeared.
-	for name, s := range managed {
-		if present[s.RemoteName] {
+	for _, name := range names {
+		if claimed[name] {
 			continue
 		}
 		if m.IsRunning != nil && m.IsRunning(name) {
@@ -531,6 +591,61 @@ func (m *Manager) applyLinks(sub *Subscription, links []string) error {
 		}
 	}
 	return nil
+}
+
+// parseLinkEntries parses the links of one subscription response. Broken links
+// are skipped instead of failing the whole update; the position of a link in
+// the response becomes its display order.
+func parseLinkEntries(sub *Subscription, links []string) []linkEntry {
+	subDefault := config.SanitizeProfileName(sub.Name)
+	entries := make([]linkEntry, 0, len(links))
+	seen := map[string]bool{}
+	for i, link := range links {
+		linkName, ob, err := config.ParseShareLink(link)
+		if err != nil {
+			continue // skip broken links instead of failing the whole update
+		}
+		// The fragment carries the inbound name as the panel shows it
+		// ("🇫🇮 firstVLESS"); AmneziaWG links keep the name inside the base64
+		// payload instead ("# name" of the INI, see parseAmneziaWG).
+		title := config.ShareLinkTitle(link)
+		if title == "" && linkName != "" {
+			title = linkName
+		}
+		if title == "" && config.OutboundProtocol(ob) == "amneziawg" {
+			// An AmneziaWG link carries no name at all (the payload has no
+			// "# name" comment): show the protocol and the position of the
+			// link in the subscription instead ("AmneziaWG-7").
+			title = fmt.Sprintf("AmneziaWG-%d", i+1)
+		}
+		identity := title
+		// The positional name is the fallback identity of a link without a
+		// title; versions before titles were kept also gave it to links with
+		// a Unicode title (SanitizeProfileName returned empty for "🇫🇮 ...").
+		fallback := fmt.Sprintf("sub-%d", i+1)
+		if subDefault != "" {
+			fallback = fmt.Sprintf("%s-%d", subDefault, i+1)
+		}
+		if identity == "" {
+			identity = fallback
+		}
+		if seen[identity] {
+			// The same title twice in one response: the link position keeps
+			// the identities unique (and stable) so the links do not fight
+			// over one profile.
+			identity = fmt.Sprintf("%s#%d", identity, i+1)
+		}
+		seen[identity] = true
+		entries = append(entries, linkEntry{
+			identity: identity,
+			title:    title,
+			fallback: fallback,
+			outbound: ob,
+			hash:     outboundHash(ob),
+			order:    i,
+		})
+	}
+	return entries
 }
 
 // outboundHash renders a stable hash of the outbound object (json.Marshal

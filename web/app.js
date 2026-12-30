@@ -65,6 +65,22 @@ function escapeHtml(s) {
   }[c]));
 }
 
+// profileName is the label shown for a profile in the UI: the display name
+// kept from the subscription link (e.g. "🇫🇮 firstVLESS") or, for manually
+// created profiles, the profile name itself. The name stays the identifier
+// used in the API calls (state.current.name).
+function profileName(p) {
+  if (!p) return '';
+  return p.displayName || p.name || '';
+}
+
+// profileLabel resolves the label of a profile known only by its name (the
+// running profile reported by the status endpoint, ...).
+function profileLabel(name) {
+  const p = state.profiles.find((x) => x.name === name);
+  return (p && p.displayName) || name;
+}
+
 function fmtDuration(sec) {
   if (sec < 60) return sec + ' ' + I18N.t('time.sec');
   if (sec < 3600) return Math.floor(sec / 60) + ' ' + I18N.t('time.min');
@@ -94,7 +110,7 @@ async function refreshStatus() {
   if (run.running) {
     dot.className = 'dot running';
     const up = Math.floor((Date.now() - new Date(run.startedAt).getTime()) / 1000);
-    text.textContent = I18N.t('status.running', { profile: run.profile, pid: run.pid, uptime: fmtDuration(up) });
+    text.textContent = I18N.t('status.running', { profile: profileLabel(run.profile), pid: run.pid, uptime: fmtDuration(up) });
   } else {
     dot.className = run.lastExit ? 'dot error' : 'dot';
     text.textContent = run.lastExit ? I18N.t('status.exitedWithError') : I18N.t('status.stopped');
@@ -139,6 +155,9 @@ function renderProfiles() {
   const ul = $('#profile-list');
   ul.innerHTML = '';
   // Two separate groups: manually created profiles and subscription profiles.
+  // The API returns the profiles already sorted for display (manual ones by
+  // name, subscription ones by their position in the subscription response),
+  // so the lists below keep the received order.
   const manual = state.profiles.filter((p) => !p.sub);
   const fromSubs = state.profiles.filter((p) => p.sub);
 
@@ -148,9 +167,14 @@ function renderProfiles() {
     const running = state.status && state.status.runner.running &&
       state.status.runner.profile === p.name;
     const proto = p.protocol || 'direct';
+    // The label is the inbound title from the subscription ("🇫🇮 firstVLESS");
+    // the profile name stays the identifier used by the API.
+    const label = profileName(p);
     li.innerHTML =
+      `<span class="pname" title="${escapeHtml(label)}">` +
       (running ? `<span class="running-mark" title="${escapeHtml(I18N.t('side.runningMark'))}">●&nbsp;</span>` : '') +
-      escapeHtml(p.name) +
+      escapeHtml(label) +
+      `</span>` +
       `<span class="badge">${escapeHtml(I18N.t(PROTOCOLS[proto] ?? proto))}</span>`;
     li.onclick = () => selectProfile(p.name);
     ul.appendChild(li);
@@ -262,7 +286,7 @@ async function importProfile() {
     await loadProfiles();
     renderForm();
     refreshStatus();
-    toast(I18N.t('toast.profileCreated', { name: created.name }));
+    toast(I18N.t('toast.profileCreated', { name: profileName(created) }));
   } catch (e) { toast(e.message, true); }
 }
 
@@ -677,7 +701,7 @@ async function refreshProfileStats() {
 
 async function deleteProfile() {
   if (!state.current) return;
-  if (!confirm(I18N.t('confirm.deleteProfile', { name: state.current.name }))) return;
+  if (!confirm(I18N.t('confirm.deleteProfile', { name: profileName(state.current) }))) return;
   try {
     await api('/profiles/' + encodeURIComponent(state.current.name), { method: 'DELETE' });
     state.current = null;
@@ -715,7 +739,7 @@ function selectField(key, label, options) {
 function renderForm() {
   $('#editor-empty').classList.add('hidden');
   $('#profile-form').classList.remove('hidden');
-  $('#form-title').textContent = I18N.t('form.title', { name: state.current.name });
+  $('#form-title').textContent = I18N.t('form.title', { name: profileName(state.current) });
   $('#btn-delete').classList.remove('hidden');
   $('#test-result').classList.add('hidden');
 
@@ -1263,7 +1287,7 @@ async function startSelected() {
   const switching = state.status.running && state.status.profile !== state.current.name;
   try {
     await postJSON('/start/' + encodeURIComponent(state.current.name), {});
-    toast(switching ? I18N.t('toast.xraySwitched', { profile: state.current.name }) : I18N.t('toast.xrayStarted'));
+    toast(switching ? I18N.t('toast.xraySwitched', { profile: profileName(state.current) }) : I18N.t('toast.xrayStarted'));
   } catch (e) { toast(e.message, true); }
   refreshStatus();
 }

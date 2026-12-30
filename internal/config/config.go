@@ -184,8 +184,14 @@ type OutboundSpec struct {
 // means the "direct" protocol (no server). The routing rules are global
 // (Settings.Routing) and shared by all profiles.
 type Profile struct {
-	Name     string         `json:"name"`
-	Outbound map[string]any `json:"outbound"`
+	Name string `json:"name"`
+	// DisplayName is the title shown in the web UI: the inbound name from the
+	// subscription link (e.g. "🇫🇮 firstVLESS") or the name typed on import.
+	// It is free-form Unicode and may repeat, so the profile keeps being
+	// identified by Name (the folder name, see validateName); an empty value
+	// means the UI shows Name.
+	DisplayName string         `json:"displayName,omitempty"`
+	Outbound    map[string]any `json:"outbound"`
 }
 
 // Store is the application data storage in the data folder.
@@ -319,12 +325,17 @@ func (s *Store) GetProfile(name string) (*Profile, error) {
 		return nil, err
 	}
 	var raw struct {
-		Outbound json.RawMessage `json:"outbound"`
+		DisplayName string          `json:"displayName"`
+		Outbound    json.RawMessage `json:"outbound"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
-	return &Profile{Name: name, Outbound: parseOutbound(raw.Outbound)}, nil
+	return &Profile{
+		Name:        name,
+		DisplayName: strings.TrimSpace(raw.DisplayName),
+		Outbound:    parseOutbound(raw.Outbound),
+	}, nil
 }
 
 // parseOutbound normalizes the stored outbound into the native Xray format.

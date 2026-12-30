@@ -1,3 +1,16 @@
+/* Country flag emoji (🇫🇮, 🇳🇱, ...) as real flags: Windows' Segoe UI Emoji
+   renders regional indicator pairs as two letters. The font only covers
+   U+1F1E6-1F1FF (see fonts/LICENSE-TwemojiCountryFlags.md), so listing it
+   first in font-family affects nothing else. */
+@font-face {
+  font-family: "Twemoji Country Flags";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/TwemojiCountryFlags.woff2") format("woff2");
+  unicode-range: U+1F1E6-1F1FF;
+}
+
 :root {
   --bg: #14161a;
   --panel: #1d2026;
@@ -16,7 +29,7 @@
 
 body {
   margin: 0;
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: "Twemoji Country Flags", "Segoe UI", system-ui, sans-serif;
   font-size: 14px;
   background: var(--bg);
   color: var(--text);
@@ -164,7 +177,15 @@ body.resizing-side #editor { pointer-events: none; }
   white-space: nowrap;
 }
 .profiles li.side-subgroup:hover { background: none; }
+.profiles li .pname {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .profiles li .badge {
+  flex: none;
   font-size: 11px; color: var(--muted);
   background: var(--panel2); border-radius: 4px; padding: 1px 6px;
 }
