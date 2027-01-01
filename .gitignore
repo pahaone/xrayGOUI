@@ -8,7 +8,9 @@ dist/
 # Ignore the entire Xray/ directory (binary, geo data, docs, helper scripts)
 Xray/
 
-Xray-core-26.12.22.zip
+# Xray-core source archive (version-independent pattern, see .clinerules) +
+# the unpacked sources used as the reference for Xray internals
+Xray-core-*.zip
 xray-src/
 
 # Application runtime data (settings, profiles, logs)
