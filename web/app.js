@@ -1402,6 +1402,30 @@ function renderXrayVersionBadge(st) {
   el.classList.toggle('warn', warn);
 }
 
+// ---------- about dialog ----------
+
+// renderAboutVersions fills the application and Xray core versions shown in
+// the about dialog; the values come from the same /api/status response the
+// header version badges use.
+function renderAboutVersions() {
+  const st = state.status || {};
+  const lines = [];
+  if (st.version) lines.push(I18N.t('about.appVersion', { version: 'v' + st.version }));
+  if (st.xrayVersion) lines.push(I18N.t('about.xrayVersion', { version: 'v' + st.xrayVersion }));
+  $('#about-versions').textContent = lines.join(' · ');
+}
+
+// openAboutDialog shows the about dialog with the project links. The status is
+// polled by refreshStatus; it is fetched once more only when the dialog opens
+// before the first poll has finished.
+async function openAboutDialog() {
+  if (!state.status) {
+    try { state.status = await api('/status'); } catch { /* versions stay empty */ }
+  }
+  renderAboutVersions();
+  $('#about-dialog').showModal();
+}
+
 // ---------- xrayGOUI app update ----------
 
 // renderAppVersionBadge marks the application-version badge when a fresh
@@ -1773,6 +1797,8 @@ function onLangChange(lang) {
     renderSubscriptions();
     $('#btn-subs-ok').textContent = I18N.t(subsState.editingId ? 'subs.save' : 'subs.add');
   }
+  if ($('#about-dialog').open) renderAboutVersions();
+
   if (state.editMode === 'stats') refreshProfileStats();
   refreshStatus();
   refreshLogs();
@@ -1838,6 +1864,10 @@ function init() {
   $('#btn-appupd-check').onclick = checkAppUpdate;
   $('#btn-appupd-install').onclick = installAppUpdate;
   $('#btn-appupd-close').onclick = () => $('#appupd-dialog').close();
+  $('#btn-about').onclick = openAboutDialog;
+  $('#btn-about-close').onclick = () => $('#about-dialog').close();
+  // «Проверить обновления» closes the about dialog and opens the update dialog.
+  $('#btn-about-check').onclick = () => { $('#about-dialog').close(); openAppUpdateDialog(); };
   $('#set-mixed-auth').onchange = updateAuthVisibility;
 
   $('#btn-logs').onclick = refreshLogs;

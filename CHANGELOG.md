@@ -9,6 +9,16 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.33.1] - 2027-01-01
+
+### Changed
+- Project rules (`.clinerules`, `.roo/rules/myrule.md`): added the «Релиз и GitHub Actions» section (release triggers, what `release.yml` verifies, artifact names `xraygoui-<VERSION>-<os>-<arch>.zip` with their `.sha256`, the release order `bump → commit → tag → push`, Linux tray/DBus and `0755` packaging notes), the rule that a version bump must be committed and pushed to GitHub with a meaningful commit message, and the rule that builds (`go build`, `cmd/distbuild`) are run only on an explicit user command; the Xray source archive referenced by the rules is now `Xray-core-26.12.22.zip` (was 26.11.9).
+
+## [1.33.0] - 2027-01-01
+
+### Added
+- «About xrayGOUI» button (`ℹ`) in the top-right corner of the header: it opens an about dialog with the running xrayGOUI and Xray core versions (the `version` / `xrayVersion` fields of `GET /api/status`), a short project description, links to the GitHub repository, the releases page, the project website, the Apache-2.0 license and Xray-core, a Telegram bot for getting a VPN subscription (<https://t.me/psychingNet_bot>), a disclaimer and a «Check for updates» button that closes the dialog and opens the existing xrayGOUI update dialog. All texts are localised (ru/en) and the dialog follows the interface language, including the version line.
+
 ## [1.32.0] - 2026-12-30
 
 ### Added

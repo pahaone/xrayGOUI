@@ -31,6 +31,7 @@
       </select>
       <button id="btn-routing" class="btn" data-i18n-title="btn.routing.title">🔀</button>
       <button id="btn-settings" class="btn" data-i18n-title="btn.settings.title">⚙</button>
+      <button id="btn-about" class="btn" data-i18n-title="btn.about.title">ℹ</button>
     </div>
   </header>
 
@@ -201,6 +202,27 @@
         <button type="button" id="btn-appupd-check" class="btn" data-i18n="appupd.check">Проверить обновления</button>
         <button type="button" id="btn-appupd-install" class="btn primary hidden" data-i18n="appupd.update">Обновить</button>
         <button type="button" id="btn-appupd-close" class="btn" data-i18n="appupd.close">Закрыть</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="about-dialog">
+    <form>
+      <h2 data-i18n="about.title">О xrayGOUI</h2>
+      <div id="about-versions" class="about-versions"></div>
+      <p class="about-desc" data-i18n="about.desc">Портативный интерфейс для Xray-core: VLESS, VMess, Trojan, Shadowsocks, Hysteria2 и AmneziaWG в Windows и Linux — без установки, без прав администратора и без ручной правки JSON.</p>
+      <div class="about-links">
+        <a class="btn primary" href="https://t.me/psychingNet_bot" target="_blank" rel="noopener noreferrer" data-i18n="about.link.telegram">🤖 Получить подписку на VPN — Telegram-бот</a>
+        <a class="btn" href="https://github.com/pahaone/xrayGOUI" target="_blank" rel="noopener noreferrer" data-i18n="about.link.repo">Исходный код на GitHub</a>
+        <a class="btn" href="https://github.com/pahaone/xrayGOUI/releases" target="_blank" rel="noopener noreferrer" data-i18n="about.link.releases">Релизы и загрузка</a>
+        <a class="btn" href="https://pahaone.github.io/xrayGOUI/" target="_blank" rel="noopener noreferrer" data-i18n="about.link.site">Сайт проекта</a>
+        <a class="btn" href="https://github.com/pahaone/xrayGOUI/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" data-i18n="about.link.license">Лицензия Apache-2.0</a>
+        <a class="btn" href="https://github.com/XTLS/Xray-core" target="_blank" rel="noopener noreferrer" data-i18n="about.link.xray">Ядро Xray-core на GitHub</a>
+      </div>
+      <p class="about-footnote" data-i18n="about.disclaimer">Проект не связан с авторами Xray-core. Ядро Xray распространяется под лицензией MPL-2.0.</p>
+      <div class="dialog-actions">
+        <button type="button" id="btn-about-check" class="btn" data-i18n="about.check">Проверить обновления</button>
+        <button type="button" id="btn-about-close" class="btn primary" data-i18n="about.close">Закрыть</button>
       </div>
     </form>
   </dialog>
