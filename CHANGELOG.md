@@ -9,6 +9,11 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.34.1] - 2027-01-01
+
+### Fixed
+- Creating a new profile from the web UI no longer fails with `err.badPort` ("server port must be between 1 and 65535 (got 0)"): a server port of `0` now means "not set yet", like a missing `port` key, so the blank placeholder profile created by `POST /api/profiles` (a VLESS spec without an address and a port) is saved and the user fills the server in afterwards. Out-of-range ports (`> 65535`) are still rejected and the profile form still requires the address and the port before saving; starting a profile that has no server port yet is reported with the same `err.badPort` message instead of an unclear Xray start failure (`handleStart`).
+
 ## [1.34.0] - 2027-01-01
 
 ### Added

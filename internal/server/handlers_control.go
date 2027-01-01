@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"xraygoui/internal/config"
 )
 
 // handleStart launches Xray with the given profile. If another profile is
@@ -21,6 +23,12 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// direct profile does not have.
 	if key := s.checkProxyRules(p.Outbound); key != "" {
 		writeError(w, http.StatusBadRequest, key)
+		return
+	}
+	// A blank profile (created empty from the web UI) has no server port yet:
+	// report it instead of letting Xray fail on port 0.
+	if port, ok := config.OutboundPort(p.Outbound); ok && (port < 1 || port > 65535) {
+		writeError(w, http.StatusBadRequest, "err.badPort", map[string]string{"port": strconv.Itoa(port)})
 		return
 	}
 	// Regenerate config.json to apply the current settings.

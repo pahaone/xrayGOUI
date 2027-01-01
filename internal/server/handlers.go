@@ -298,9 +298,11 @@ func (s *Server) handleGetFullConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 // checkOutbound validates a raw outbound object; it returns an i18n error key
-// (empty when valid) and the placeholder values for that key.
+// (empty when valid) and the placeholder values for that key. A server port of
+// 0 means "not set yet": a freshly created profile is a blank placeholder that
+// the user fills in afterwards (the start path reports it, see handleStart).
 func checkOutbound(o map[string]any) (string, map[string]string) {
-	if port, ok := config.OutboundPort(o); ok && (port < 1 || port > 65535) {
+	if port, ok := config.OutboundPort(o); ok && port != 0 && (port < 1 || port > 65535) {
 		return "err.badPort", map[string]string{"port": strconv.Itoa(port)}
 	}
 	if key := config.CheckUdphopOutbound(o); key != "" {
