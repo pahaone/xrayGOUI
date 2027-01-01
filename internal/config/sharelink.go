@@ -11,9 +11,9 @@ import (
 )
 
 // ParseShareLink parses an Xray share link (vless://, vmess://, trojan://,
-// ss://, hysteria2://) or an AmneziaWG link (vpn://, awg://, amneziawg://)
-// and returns the suggested profile name (taken from the link fragment, may
-// be empty) and the raw Xray outbound object. Link
+// ss://, hysteria2://), an AmneziaWG link (vpn://, awg://, amneziawg://) or
+// an SSH link (ssh://) and returns the suggested profile name (taken from the
+// link fragment, may be empty) and the raw Xray outbound object. Link
 // parameters that have no counterpart in the Xray configuration (like
 // support-x25519mlkem768) are ignored; ech/pcs/vcn/spx/pqv follow the share
 // link standard (XTLS/Xray-core discussion #716).
@@ -30,7 +30,7 @@ func ParseShareLink(link string) (string, map[string]any, error) {
 	}
 	scheme, rest, ok := strings.Cut(link, "://")
 	if !ok {
-		return "", nil, fmt.Errorf("ожидается ссылка вида vless://, vmess://, trojan://, ss:// или hysteria2://")
+		return "", nil, fmt.Errorf("ожидается ссылка вида vless://, vmess://, trojan://, ss://, hysteria2:// или ssh://")
 	}
 	scheme = strings.ToLower(scheme)
 	var ob map[string]any
@@ -44,6 +44,8 @@ func ParseShareLink(link string) (string, map[string]any, error) {
 		ob, err = parseShadowsocks(rest)
 	case "hysteria2", "hysteria":
 		ob, err = parseHysteria2(rest)
+	case "ssh":
+		ob, err = parseSshLink(rest)
 	case "vpn", "awg", "amneziawg":
 		var awgName string
 		awgName, ob, err = parseAmneziaWG(rest)
@@ -613,6 +615,60 @@ func parseAmneziaWG(rest string) (string, map[string]any, error) {
 	settings["port"] = port
 	return name, map[string]any{
 		"protocol":       "amneziawg",
+		"settings":       settings,
+		"streamSettings": map[string]any{"network": "raw", "security": "none"},
+	}, nil
+}
+
+// parseSshLink parses the payload of an ssh:// link
+// (ssh://user:password@host:22?hostKey=SHA256%3A…#ProfileName): the user and
+// the password become the SSH credentials, the optional hostKey query
+// parameter pins the server key fingerprint. The port defaults to 22.
+func parseSshLink(rest string) (map[string]any, error) {
+	u, err := url.Parse("ssh://" + rest)
+	if err != nil {
+		return nil, fmt.Errorf("некорректная ссылка: %w", err)
+	}
+	addr := u.Hostname()
+	if addr == "" {
+		return nil, fmt.Errorf("в ssh-ссылке не задан адрес сервера")
+	}
+	port := 22
+	if p := u.Port(); p != "" {
+		port, err = parseLinkPort(p)
+		if err != nil {
+			return nil, err
+		}
+	}
+	user := ""
+	password := ""
+	if u.User != nil {
+		user = u.User.Username()
+		password, _ = u.User.Password()
+	}
+	if user == "" {
+		return nil, fmt.Errorf("в ssh-ссылке не задан пользователь")
+	}
+	settings := map[string]any{
+		"address": addr,
+		"port":    port,
+		"user":    user,
+	}
+	if password != "" {
+		settings["password"] = password
+	}
+	if hk := strings.TrimSpace(u.Query().Get("hostKey")); hk != "" {
+		// A "+" of an unencoded base64 fingerprint arrives as a space.
+		if !ValidSshHostKey(hk) {
+			hk = strings.ReplaceAll(hk, " ", "+")
+		}
+		if !ValidSshHostKey(hk) {
+			return nil, fmt.Errorf("некорректный отпечаток ключа сервера %q", hk)
+		}
+		settings["hostKey"] = hk
+	}
+	return map[string]any{
+		"protocol":       "ssh",
 		"settings":       settings,
 		"streamSettings": map[string]any{"network": "raw", "security": "none"},
 	}, nil

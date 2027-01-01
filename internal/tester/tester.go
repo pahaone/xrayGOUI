@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"xraygoui/internal/config"
+	"xraygoui/internal/sshtun"
 )
 
 const (
@@ -104,6 +105,11 @@ func Run(ctx context.Context, p *config.Profile, px ProxyInfo) *Result {
 				Detail:    "AmneziaWG использует UDP, TCP-проверка неприменима",
 				DetailKey: "tcpSkippedAwg",
 			})
+		} else if o.Protocol == "ssh" {
+			// SSH profiles are served by the in-process SSH engine: the check
+			// dials the server and authenticates over SSH, which a plain TCP
+			// connect cannot do.
+			res.Steps = append(res.Steps, checkSSH(ctx, o))
 		} else {
 			res.Steps = append(res.Steps, checkTCP(ctx, o))
 			if o.Security == "tls" || o.Security == "reality" {
@@ -243,6 +249,30 @@ func pinnedCertVerifier(pins string) func(tls.ConnectionState) error {
 		}
 		return fmt.Errorf("certificate does not match pinnedPeerCertSha256")
 	}
+}
+
+// checkSSH dials the server and authenticates over SSH (the "ssh" profiles are
+// served by the in-process SSH engine, so a plain TCP connect proves nothing).
+func checkSSH(ctx context.Context, o config.OutboundSpec) StepResult {
+	port := o.Port
+	if port <= 0 {
+		port = 22
+	}
+	addr := net.JoinHostPort(o.Address, strconv.Itoa(port))
+	step := StepResult{
+		Name: "SSH-подключение " + o.SshUser + "@" + addr,
+		Key:  "ssh",
+		Args: map[string]string{"user": o.SshUser, "addr": addr},
+	}
+	start := time.Now()
+	err := sshtun.Check(ctx, o)
+	step.LatencyMs = msSince(start)
+	if err != nil {
+		step.Detail = err.Error()
+		return step
+	}
+	step.OK = true
+	return step
 }
 
 // checkViaProxy sends a control request via the Xray mixed port.

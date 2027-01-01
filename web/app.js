@@ -23,6 +23,7 @@ const PROTOCOLS = {
   shadowsocks: 'Shadowsocks',
   hysteria: 'Hysteria 2',
   amneziawg: 'AmneziaWG',
+  ssh: 'SSH',
 };
 
 const SS_METHODS = ['aes-256-gcm', 'aes-128-gcm', 'chacha20-poly1305', 'aes-256-cfb', 'rc4-md5'];
@@ -724,9 +725,9 @@ function numberField(key, label, attrs = '') {
   return `<label>${escapeHtml(label)}<input type="number" data-key="${key}" value="${v}" min="1" max="65535" ${attrs}></label>`;
 }
 
-function textareaField(key, label) {
+function textareaField(key, label, rows = 3) {
   const v = escapeHtml(state.current.spec[key] ?? '');
-  return `<label>${escapeHtml(label)}<textarea data-key="${key}" rows="3" spellcheck="false">${v}</textarea></label>`;
+  return `<label>${escapeHtml(label)}<textarea data-key="${key}" rows="${rows}" spellcheck="false">${v}</textarea></label>`;
 }
 
 function selectField(key, label, options) {
@@ -812,8 +813,10 @@ function collectForm() {
     o.network = 'hysteria';
     o.security = 'tls';
   }
-  // AmneziaWG is a UDP tunnel handled by the app itself (no Xray transport).
-  if (o.protocol === 'amneziawg') {
+  // AmneziaWG and SSH are tunnels handled by the app itself (no Xray
+  // transport): the generated config chains through the local SOCKS5 port of
+  // the in-process engine.
+  if (o.protocol === 'amneziawg' || o.protocol === 'ssh') {
     o.network = 'raw';
     o.security = 'none';
   }
@@ -834,6 +837,9 @@ function renderSubFields() {
   // selects are locked; leaving the protocol resets the network to TCP.
   const hy2 = proto === 'hysteria';
   const awg = proto === 'amneziawg';
+  const ssh = proto === 'ssh';
+  // Tun = protocols served by an in-process tunnel engine (no Xray transport).
+  const tun = awg || ssh;
   if (hy2) {
     net = 'hysteria';
     sec = 'tls';
@@ -843,13 +849,13 @@ function renderSubFields() {
     net = 'tcp';
     $('#f-network').value = net;
   }
-  $('#f-network').disabled = hy2 || awg;
-  $('#f-security').disabled = hy2 || awg;
+  $('#f-network').disabled = hy2 || tun;
+  $('#f-security').disabled = hy2 || tun;
 
   const sf = [];
   if (proto !== 'direct') {
     sf.push(textField('address', I18N.t('field.address'), 'placeholder="example.com"'));
-    sf.push(numberField('port', I18N.t('field.port')));
+    sf.push(numberField('port', I18N.t('field.port'), ssh ? 'placeholder="22"' : ''));
     if (proto === 'vless' || proto === 'vmess') sf.push(textField('id', I18N.t('field.userId')));
     if (proto === 'vless') {
       sf.push(selectField('flow', 'flow', [['', I18N.t('option.none')], ['xtls-rprx-vision', 'xtls-rprx-vision']]));
@@ -871,11 +877,20 @@ function renderSubFields() {
       sf.push(textField('awgAllowedIps', 'AllowedIPs', 'placeholder="0.0.0.0/0, ::/0"'));
       sf.push(textField('awgKeepalive', 'PersistentKeepalive', 'placeholder="25"'));
     }
+    if (ssh) {
+      // SSH tunnel: the credentials and the optional host key pin. A private
+      // key is an alternative to the password (its passphrase is optional).
+      sf.push(textField('sshUser', I18N.t('field.sshUser')));
+      sf.push(textField('sshPassword', I18N.t('field.sshPassword')));
+      sf.push(textareaField('sshPrivateKey', I18N.t('field.sshPrivateKey'), 5));
+      sf.push(textField('sshPrivateKeyPassphrase', I18N.t('field.sshPrivateKeyPassphrase')));
+      sf.push(textField('sshHostKey', I18N.t('field.sshHostKey'), 'placeholder="SHA256:…"'));
+    }
   }
   $('#server-fields').innerHTML = sf.join('');
 
-  $('#transport-block').classList.toggle('hidden', proto === 'direct' || awg);
-  $('#security-block').classList.toggle('hidden', proto === 'direct' || awg);
+  $('#transport-block').classList.toggle('hidden', proto === 'direct' || tun);
+  $('#security-block').classList.toggle('hidden', proto === 'direct' || tun);
   $('#awg-block').classList.toggle('hidden', !awg);
   if (awg) renderAwgObfs();
 

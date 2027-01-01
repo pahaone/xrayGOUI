@@ -10,7 +10,7 @@
 
 **Сайт проекта:** <https://pahaone.github.io/xrayGOUI/> · **Релизы:** <https://github.com/pahaone/xrayGOUI/releases/latest>
 
-**Портативный** клиент ядра [Xray](https://xtls.github.io/en/) с веб-интерфейсом — запускайте **VLESS / REALITY / Hysteria2 / AmneziaWG / Trojan / Shadowsocks / VMess** на Windows или Linux без установки. Скачайте архив, распакуйте, запустите `xraygoui.exe` (Windows) или `xraygoui` (Linux). Ни Go, ни ручной правки конфигов не требуется.
+**Портативный** клиент ядра [Xray](https://xtls.github.io/en/) с веб-интерфейсом — запускайте **VLESS / REALITY / Hysteria2 / AmneziaWG / SSH / Trojan / Shadowsocks / VMess** на Windows или Linux без установки. Скачайте архив, распакуйте, запустите `xraygoui.exe` (Windows) или `xraygoui` (Linux). Ни Go, ни ручной правки конфигов не требуется.
 
 ## Быстрый старт
 
@@ -65,13 +65,22 @@ irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 | iex
 
 ## Поддерживаемые протоколы
 
-**Исходящие:** VLESS (включая flow `xtls-rprx-vision`, **REALITY**, TLS), VMess, Trojan, Shadowsocks, Hysteria2 (Xray-core 26.x), **AmneziaWG (AWG 3.1)** — а также режим «напрямую» (freedom).
+**Исходящие:** VLESS (включая flow `xtls-rprx-vision`, **REALITY**, TLS), VMess, Trojan, Shadowsocks, Hysteria2 (Xray-core 26.x), **AmneziaWG (AWG 3.1)**, **SSH** — а также режим «напрямую» (freedom).
 **Транспорты:** TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).
 **Входящий:** один mixed-порт, принимающий и HTTP, и SOCKS5 (по умолчанию `127.0.0.1:10808`).
 
 ### AmneziaWG (AWG)
 
 Профили AmneziaWG поднимают туннель **внутри процесса приложения** через [amneziawg-go](https://github.com/amnezia-vpn/amneziawg-go) с пользовательским сетевым стеком (gVisor netstack TUN) — без системного сетевого адаптера, без прав администратора и без установки чего-либо в ОС. Туннель доступен как локальный SOCKS5-порт, через который Xray строит цепочку, поэтому правила маршрутизации, статистика трафика и mixed-порт работают точно так же, как с остальными протоколами. Поддерживается полный набор параметров обфускации AWG 3.1: Jc/Jmin/Jmax, S1–S4, H1–H4, цепочки I1–I5, HeaderProtectionKey, ContentPaddingAddition, тайминги rekey/keepalive, RandomTrailers и DisableCookies. Профили импортируются из ссылок `vpn://` (нативные конфиги Amnezia), `awg://` и `amneziawg://`, а также из подписок; лог туннеля пишется в `data\profiles\<имя>\awg.log`.
+
+### SSH
+
+Профили SSH подключаются к серверу **внутри процесса приложения** через [golang.org/x/crypto/ssh](https://pkg.go.dev/golang.org/x/crypto/ssh) (то же динамическое перенаправление, что у `ssh -D`) и отдают его как локальный SOCKS5-порт, через который Xray строит цепочку — правила маршрутизации, статистика и mixed-порт работают так же, как с остальными протоколами. Аутентификация — пароль (плюс ответы keyboard-interactive для серверов только с PAM) и/или приватный ключ OpenSSH/PEM с необязательной passphrase. Имя сервера разрешается на удалённой стороне; каждые 30 с отправляется `keepalive@openssh.com`, а потерянное соединение переподключается прозрачно.
+
+- **Туннелируется только TCP** — в протоколе SSH нет пересылки UDP. UDP-порт 53 (DNS-запросы Xray) обслуживается как DNS-over-TCP (RFC 1035 §4.2.2) через SSH-сервер, остальной UDP-трафик отбрасывается.
+- **Ключ сервера** — по умолчанию принимается любой ключ; укажите поле `sshHostKey`, чтобы закрепить его (`SHA256:…`, `MD5:aa:bb:…` или hex SHA-256) — при несовпадении рукопожатие завершается ошибкой.
+- **Ссылки** — `ssh://user:password@host:22#ProfileName` с необязательным параметром `?hostKey=SHA256%3A…` (порт по умолчанию 22; пароль можно не указывать, если используется приватный ключ).
+- **Учётные данные** хранятся в `profile.json` профиля открытым текстом, как и остальные параметры исходящего; лог туннеля пишется в `data\profiles\<имя>\ssh.log`.
 
 ## Скриншоты
 
@@ -82,7 +91,7 @@ irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 | iex
 ## Возможности
 
 - **Без установки** — одна портативная папка: перенесите на любой ПК с Windows, и всё работает. Данные хранятся в `data\` рядом с исполняемым файлом.
-- **Импорт по ссылке** — вставьте share-ссылку `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `vpn://` или `awg://`, и профиль создастся сам.
+- **Импорт по ссылке** — вставьте share-ссылку `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `vpn://`, `awg://` или `ssh://`, и профиль создастся сам.
 - **AmneziaWG без TUN-адаптера** — AWG-туннели работают внутри приложения на пользовательском сетевом стеке: без прав администратора и без изменений системных сетевых настроек.
 - **Подписки** — добавьте URL подписки (🔗): профили импортируются и обновляются по расписанию. Каждый профиль показывается под названием инбаунда из его ссылки (`🇫🇮 firstVLESS`, `🇩🇪 deepVLESS`) и в том порядке, в котором их отдаёт подписка; у AmneziaWG-ссылки названия нет вовсе, поэтому её профиль подписывается `AmneziaWG-N` (N — позиция ссылки в подписке). Эмодзи-флаги рисуются как настоящие флаги встроенным `web/fonts/TwemojiCountryFlags.woff2`, поэтому выглядят одинаково в любой системе.
 - **Правила маршрутизации** — окно 🔀 разделяет трафик по доменам, тегам `geosite.dat` / `geoip.dat`, IP/CIDR, портам, протоколам и сети: блокировать, пускать напрямую или через прокси. Два пресета (приватные сети, BitTorrent) включены по умолчанию.
@@ -97,7 +106,7 @@ irm https://raw.githubusercontent.com/pahaone/xrayGOUI/main/install.ps1 | iex
 <details>
 <summary>Под капотом</summary>
 
-- **Бэкенд**: Go (стандартная библиотека + `golang.org/x/sys` для реестра Windows, `golang.org/x/net` для HTTP/2-клиента gRPC API статистики Xray, `fyne.io/systray` + `github.com/godbus/dbus/v5` для системного трея в Windows/Linux и `github.com/amnezia-vpn/amneziawg-go/v3` + gVisor netstack для AmneziaWG-туннелей внутри процесса).
+- **Бэкенд**: Go (стандартная библиотека + `golang.org/x/sys` для реестра Windows, `golang.org/x/net` для HTTP/2-клиента gRPC API статистики Xray, `fyne.io/systray` + `github.com/godbus/dbus/v5` для системного трея в Windows/Linux, `github.com/amnezia-vpn/amneziawg-go/v3` + gVisor netstack для AmneziaWG-туннелей внутри процесса и `golang.org/x/crypto/ssh` для SSH-клиента внутри процесса).
 - **Фронтенд**: обычные HTML/CSS/JS в папке `web\` — лежат в открытом виде, редактируются на лету без пересборки.
 - **Версионирование**: семантические версии `MAJOR.MINOR.PATCH`; версия программы и версия ядра Xray отображаются бейджами в шапке, доступны через `xraygoui.exe -version` и `GET /api/status`. Правила — в [VERSIONING.md](VERSIONING.md).
 
@@ -146,10 +155,12 @@ xrayGOUI\
 ├── cmd\distbuild\      — сборщик portable-дистрибутива
 └── internal\
     ├── config\         — хранилище + генерация конфигурации Xray
-    ├── awg\            — AmneziaWG-туннель внутри процесса + локальный SOCKS5
+    ├── awg\            — AmneziaWG-туннель внутри процесса
+    ├── sshtun\         — SSH-туннель внутри процесса (как ssh -D)
+    ├── socks5\         — локальный SOCKS5-фронтенд, общий для туннелей
     ├── runner\         — запуск/остановка процесса Xray
     ├── proxy\          — системный прокси ОС (Windows: реестр HKCU)
-    ├── tester\         — проверка соединения (DNS, TCP, TLS, прокси) + тест скорости
+    ├── tester\         — проверка соединения (DNS, TCP/TLS/SSH, прокси) + тест скорости
     ├── xrayapi\        — минимальный gRPC-клиент stats API Xray
     ├── geodata\        — скачивание и обновление geoip.dat / geosite.dat
     ├── subscription\   — загрузка подписок и синхронизация по расписанию
@@ -229,7 +240,7 @@ git push origin main --tags
 | POST | `/api/profiles/convert` | конвертация между формой и raw-outbound |
 | POST | `/api/start/{name}` | запустить Xray с профилем (если запущен другой профиль — он сначала останавливается) |
 | POST | `/api/stop`, `/api/restart` | остановка / перезапуск |
-| POST | `/api/test/{name}` | проверка соединения профиля (DNS, TCP, TLS, прокси; для UDP-протоколов Hysteria2 и AmneziaWG проверки TCP/TLS пропускаются) |
+| POST | `/api/test/{name}` | проверка соединения профиля (DNS, TCP/TLS или SSH-рукопожатие, прокси; для UDP-протоколов Hysteria2 и AmneziaWG проверки TCP/TLS пропускаются) |
 | GET | `/api/profiles/{name}/stats` | счётчики трафика + последняя проверка соединения / тест скорости |
 | POST/GET/DELETE | `/api/profiles/{name}/speedtest` | запуск / опрос / отмена теста скорости скачивания |
 | GET | `/api/logs?target=error\|access&profile=...&tail=N` | хвост лога |

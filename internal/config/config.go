@@ -84,7 +84,7 @@ func NormalizeLogLevel(level string) string {
 
 // OutboundSpec describes an outbound server in a profile.
 type OutboundSpec struct {
-	Protocol string `json:"protocol"` // direct | vless | vmess | trojan | shadowsocks | hysteria | amneziawg
+	Protocol string `json:"protocol"` // direct | vless | vmess | trojan | shadowsocks | hysteria | amneziawg | ssh
 	Address  string `json:"address,omitempty"`
 	Port     int    `json:"port,omitempty"`
 	// VLESS / VMess
@@ -177,6 +177,18 @@ type OutboundSpec struct {
 	AwgMaxHandshakeAttempts string `json:"awgMaxHandshakeAttempts,omitempty"` // AWG 3.1: MaxHandshakeAttempts
 	AwgRandomTrailers       string `json:"awgRandomTrailers,omitempty"`       // AWG 3.1: RandomTrailers (on/off)
 	AwgDisableCookies       string `json:"awgDisableCookies,omitempty"`       // AWG 3.1: DisableCookies (on/off)
+	// SSH (protocol "ssh"): the tunnel is dialled by the in-process SSH
+	// client (golang.org/x/crypto/ssh, like `ssh -D`) and exposed as a local
+	// SOCKS5 proxy; the generated Xray config chains through it. SshUser and
+	// SshPassword are the credentials, SshPrivateKey an optional OpenSSH/PEM
+	// private key (SshPrivateKeyPassphrase — its passphrase) and SshHostKey an
+	// optional pinned server key fingerprint ("SHA256:…", "MD5:aa:bb:…" or a
+	// hex SHA-256); an empty fingerprint accepts any host key.
+	SshUser                 string `json:"sshUser,omitempty"`
+	SshPassword             string `json:"sshPassword,omitempty"`
+	SshPrivateKey           string `json:"sshPrivateKey,omitempty"`
+	SshPrivateKeyPassphrase string `json:"sshPrivateKeyPassphrase,omitempty"`
+	SshHostKey              string `json:"sshHostKey,omitempty"`
 }
 
 // Profile is a named set of Xray settings. Outbound holds the raw Xray
@@ -482,11 +494,11 @@ func (s *Store) SaveProfile(p *Profile) error {
 	if err != nil {
 		return err
 	}
-	// AmneziaWG profiles chain Xray through the local SOCKS5 port of the
-	// in-process tunnel engine; the port is cached like the stats port.
-	awgPort := 0
-	if OutboundProtocol(p.Outbound) == "amneziawg" {
-		awgPort, err = s.profileAwgPort(p.Name)
+	// AmneziaWG and SSH profiles chain Xray through the local SOCKS5 port of
+	// the in-process tunnel engine; the port is cached like the stats port.
+	tunnelPort := 0
+	if proto := OutboundProtocol(p.Outbound); proto == "amneziawg" || proto == "ssh" {
+		tunnelPort, err = s.profileTunnelPort(p.Name, tunnelPortFile(proto))
 		if err != nil {
 			return err
 		}
@@ -495,21 +507,31 @@ func (s *Store) SaveProfile(p *Profile) error {
 		filepath.Join(dir, "access.log"),
 		filepath.Join(dir, "error.log"),
 		statsPort)
-	if awgPort > 0 {
-		ReplaceProxyWithAwgSocks(cfg, awgPort)
+	if tunnelPort > 0 {
+		ReplaceProxyWithLocalSocks(cfg, tunnelPort)
 	}
 	return writeJSON(filepath.Join(dir, "config.json"), cfg)
 }
 
-// awgPortFile returns the path of the cached local SOCKS5 port of a profile's
-// AmneziaWG tunnel engine.
-func awgPortFile(dir string) string { return filepath.Join(dir, "awg-port") }
+const (
+	awgPortFile = "awg-port" // local SOCKS5 port of the AmneziaWG engine
+	sshPortFile = "ssh-port" // local SOCKS5 port of the SSH engine
+)
 
-// profileAwgPort returns the local TCP port reserved for the profile's
-// AmneziaWG SOCKS5 engine, cached in the profile folder (same policy as
+// tunnelPortFile returns the name of the cached SOCKS5 port file of the
+// in-process tunnel engine of the given protocol.
+func tunnelPortFile(proto string) string {
+	if proto == "ssh" {
+		return sshPortFile
+	}
+	return awgPortFile
+}
+
+// profileTunnelPort returns the local TCP port reserved for the profile's
+// in-process tunnel engine, cached in the profile folder (same policy as
 // profileStatsPort).
-func (s *Store) profileAwgPort(name string) (int, error) {
-	path := awgPortFile(s.ProfileDir(name))
+func (s *Store) profileTunnelPort(name, file string) (int, error) {
+	path := filepath.Join(s.ProfileDir(name), file)
 	if data, err := os.ReadFile(path); err == nil {
 		if p, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && portFree(p) {
 			return p, nil
@@ -527,21 +549,32 @@ func (s *Store) profileAwgPort(name string) (int, error) {
 	return p, nil
 }
 
-// ProfileAwgPort returns the cached AmneziaWG SOCKS5 port of a saved profile.
-// It fails when the profile has no port allocated yet.
-func (s *Store) ProfileAwgPort(name string) (int, error) {
+// tunnelPort returns the cached tunnel SOCKS5 port of a saved profile.
+func (s *Store) tunnelPort(name, file string) (int, error) {
 	if err := validateName(name); err != nil {
 		return 0, err
 	}
-	data, err := os.ReadFile(awgPortFile(s.ProfileDir(name)))
+	data, err := os.ReadFile(filepath.Join(s.ProfileDir(name), file))
 	if err != nil {
 		return 0, err
 	}
 	p, err := strconv.Atoi(strings.TrimSpace(string(data)))
 	if err != nil || p < 1 || p > 65535 {
-		return 0, fmt.Errorf("некорректный AWG-порт профиля %q", name)
+		return 0, fmt.Errorf("некорректный порт туннеля профиля %q", name)
 	}
 	return p, nil
+}
+
+// ProfileAwgPort returns the cached AmneziaWG SOCKS5 port of a saved profile.
+// It fails when the profile has no port allocated yet.
+func (s *Store) ProfileAwgPort(name string) (int, error) {
+	return s.tunnelPort(name, awgPortFile)
+}
+
+// ProfileSshPort returns the cached SSH SOCKS5 port of a saved profile.
+// It fails when the profile has no port allocated yet.
+func (s *Store) ProfileSshPort(name string) (int, error) {
+	return s.tunnelPort(name, sshPortFile)
 }
 
 // statsPortFile returns the path of the cached stats-API port of a profile.

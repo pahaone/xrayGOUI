@@ -121,7 +121,7 @@ func TestAwgConfigChainsSocks(t *testing.T) {
 	if OutboundProtocol(cfg.Outbounds[0]) != "amneziawg" {
 		t.Fatalf("protocol = %q", OutboundProtocol(cfg.Outbounds[0]))
 	}
-	ReplaceProxyWithAwgSocks(cfg, 12345)
+	ReplaceProxyWithLocalSocks(cfg, 12345)
 	proxy := cfg.Outbounds[0]
 	if OutboundProtocol(proxy) != "socks" {
 		t.Fatalf("replaced protocol = %q", OutboundProtocol(proxy))

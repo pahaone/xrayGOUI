@@ -34,11 +34,11 @@ const I18N = {
   dict: {
     ru: {
       'meta.title': 'xrayGOUI — портативный Web UI-клиент для Xray-core (VLESS, REALITY, AmneziaWG)',
-      'meta.description': 'Портативный GUI и веб-интерфейс для клиента Xray-core на Windows и Linux. VLESS, REALITY, Hysteria2, AmneziaWG (AWG 3.1), Trojan, VMess и Shadowsocks — без установки и без прав администратора.',
+      'meta.description': 'Портативный GUI и веб-интерфейс для клиента Xray-core на Windows и Linux. VLESS, REALITY, Hysteria2, AmneziaWG (AWG 3.1), SSH, Trojan, VMess и Shadowsocks — без установки и без прав администратора.',
       'meta.ogTitle': 'xrayGOUI — портативный Web UI-клиент для Xray-core',
       'meta.ogDescription': 'Запускайте VLESS, REALITY, Hysteria2 и AmneziaWG на Windows или Linux из одной портативной папки. Без установки, без прав администратора и без ручной правки JSON-конфигов.',
 
-      'hero.subtitle': 'Портативный GUI и веб-интерфейс для <strong>Xray-core</strong>. Запускайте VLESS, REALITY, Hysteria2 и AmneziaWG на Windows и Linux — без установки, без прав администратора и без ручной правки JSON-конфигов.',
+      'hero.subtitle': 'Портативный GUI и веб-интерфейс для <strong>Xray-core</strong>. Запускайте VLESS, REALITY, Hysteria2, AmneziaWG и SSH на Windows и Linux — без установки, без прав администратора и без ручной правки JSON-конфигов.',
       'hero.dlWin': 'Скачать для Windows (x64)',
       'hero.dlLinux': 'Скачать для Linux (x64)',
       'hero.github': 'Репозиторий на GitHub',
@@ -47,7 +47,7 @@ const I18N = {
       'shot.main.caption': 'Главный экран — профили, редактор VLESS / REALITY, счётчики трафика в реальном времени и переключение профилей в один клик.',
 
       'card1.title': 'Все современные протоколы',
-      'card1.desc': 'VLESS (XTLS-RPRX-Vision, REALITY, TLS), VMess, Trojan, Shadowsocks, Hysteria2 и AmneziaWG (AWG 3.1).',
+      'card1.desc': 'VLESS (XTLS-RPRX-Vision, REALITY, TLS), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG (AWG 3.1) и SSH.',
       'card2.title': 'AmneziaWG без TUN-адаптера',
       'card2.desc': 'Туннели AWG работают внутри приложения на userspace-сетевом стеке — без прав администратора, без изменений в системе и без установки чего-либо в ОС.',
       'card3.title': 'По-настоящему портативно',
@@ -78,13 +78,13 @@ const I18N = {
 
       'proto.title': 'Поддерживаемые протоколы и транспорты',
       'proto.outbounds': 'Исходящие',
-      'proto.outbounds.value': 'VLESS (включая flow <code>xtls-rprx-vision</code>, REALITY, TLS), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG (AWG 3.1) и прямой (freedom) выход.',
+      'proto.outbounds.value': 'VLESS (включая flow <code>xtls-rprx-vision</code>, REALITY, TLS), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG (AWG 3.1), SSH и прямой (freedom) выход.',
       'proto.transports': 'Транспорты',
       'proto.transports.value': 'TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).',
       'proto.inbound': 'Входящий',
       'proto.inbound.value': 'Один mixed-порт, обслуживающий сразу HTTP и SOCKS5 (по умолчанию <code>127.0.0.1:10808</code>) — включайте его как системный прокси или указывайте в приложениях.',
       'proto.import': 'Импорт и подписки',
-      'proto.import.value': 'Вставьте ссылку <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code> или <code>awg://</code> — либо добавьте URL подписки, и профили будут импортированы и обновляться по расписанию; каждый профиль показывается под названием инбаунда из его ссылки (эмодзи-флаги — как настоящие флаги) в порядке подписки.',
+      'proto.import.value': 'Вставьте ссылку <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code>, <code>awg://</code> или <code>ssh://</code> — либо добавьте URL подписки, и профили будут импортированы и обновляться по расписанию; каждый профиль показывается под названием инбаунда из его ссылки (эмодзи-флаги — как настоящие флаги) в порядке подписки.',
       'proto.updates': 'Обновления',
       'proto.updates.value': 'Приложение раз в день проверяет GitHub на новый релиз ядра Xray и новую сборку xrayGOUI; установка — только по вашей команде, после проверки SHA256, с сохранением <code>data\\</code> и <code>geodata\\</code>. Файлы <code>geoip.dat</code> / <code>geosite.dat</code> обновляются автоматически.',
 

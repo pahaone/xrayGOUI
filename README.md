@@ -10,7 +10,7 @@
 
 **Website:** <https://pahaone.github.io/xrayGOUI/> · **Releases:** <https://github.com/pahaone/xrayGOUI/releases/latest>
 
-A **portable** client for the [Xray](https://xtls.github.io/en/) core with a web interface — run **VLESS / REALITY / Hysteria2 / AmneziaWG / Trojan / Shadowsocks / VMess** on Windows or Linux without installing anything. Download the zip, unpack, launch `xraygoui.exe` (Windows) or `xraygoui` (Linux). No Go, no config files to hand-edit.
+A **portable** client for the [Xray](https://xtls.github.io/en/) core with a web interface — run **VLESS / REALITY / Hysteria2 / AmneziaWG / SSH / Trojan / Shadowsocks / VMess** on Windows or Linux without installing anything. Download the zip, unpack, launch `xraygoui.exe` (Windows) or `xraygoui` (Linux). No Go, no config files to hand-edit.
 
 ## Quick start
 
@@ -65,13 +65,22 @@ When running the script locally, two parameters are available:
 
 ## Supported protocols
 
-**Outbounds:** VLESS (incl. `xtls-rprx-vision` flow, **REALITY**, TLS), VMess, Trojan, Shadowsocks, Hysteria2 (Xray-core 26.x), **AmneziaWG (AWG 3.1)** — plus a "direct" (freedom) mode.
+**Outbounds:** VLESS (incl. `xtls-rprx-vision` flow, **REALITY**, TLS), VMess, Trojan, Shadowsocks, Hysteria2 (Xray-core 26.x), **AmneziaWG (AWG 3.1)**, **SSH** — plus a "direct" (freedom) mode.
 **Transports:** TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).
 **Inbound:** a single mixed port that serves both HTTP and SOCKS5 (default `127.0.0.1:10808`).
 
 ### AmneziaWG (AWG)
 
 AmneziaWG profiles run the tunnel **in-process** via [amneziawg-go](https://github.com/amnezia-vpn/amneziawg-go) with a userspace network stack (gVisor netstack TUN) — no system network adapter, no administrator rights, nothing is installed into the OS. The tunnel is exposed as a local SOCKS5 port that Xray chains through, so routing rules, traffic statistics and the mixed port work exactly as with the other protocols. The full AWG 3.1 obfuscation parameter set is supported: Jc/Jmin/Jmax, S1–S4, H1–H4, the I1–I5 chains, HeaderProtectionKey, ContentPaddingAddition, rekey/keepalive timings, RandomTrailers and DisableCookies. Profiles are imported from `vpn://` (Amnezia native configs), `awg://` and `amneziawg://` links and from subscriptions; the tunnel log is written to `data\profiles\<name>\awg.log`.
+
+### SSH
+
+SSH profiles dial the server **in-process** with [golang.org/x/crypto/ssh](https://pkg.go.dev/golang.org/x/crypto/ssh) (the same dynamic forwarding as `ssh -D`) and expose it as a local SOCKS5 port that Xray chains through — routing rules, statistics and the mixed port work exactly as with the other protocols. Authentication is a password (plus keyboard-interactive answers for PAM-only servers) and/or an OpenSSH/PEM private key with an optional passphrase. The server host name is resolved on the remote side; `keepalive@openssh.com` pings every 30 s and a dead connection is re-dialled transparently.
+
+- **Only TCP is tunnelled** — the SSH protocol has no UDP forwarding. UDP port 53 of Xray's DNS queries is served as DNS-over-TCP (RFC 1035 §4.2.2) through the SSH server, any other UDP traffic is dropped.
+- **Host key** — by default any server key is accepted; set the `sshHostKey` field to pin it (`SHA256:…`, `MD5:aa:bb:…` or a hex SHA-256) and the handshake fails when the key does not match.
+- **Links** — `ssh://user:password@host:22#ProfileName`, with an optional `?hostKey=SHA256%3A…` pin (the default port is 22; the password may be omitted when a private key is used).
+- **Credentials** are stored in the profile's `profile.json` in plain text, like every other outbound; the tunnel log is written to `data\profiles\<name>\ssh.log`.
 
 ## Screenshots
 
@@ -82,7 +91,7 @@ AmneziaWG profiles run the tunnel **in-process** via [amneziawg-go](https://gith
 ## Features
 
 - **Zero install** — a single portable folder; move it to any Windows PC and it keeps working. All data lives in `data\` next to the executable.
-- **Import from a link** — paste a `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `vpn://` or `awg://` share link and the profile is created for you.
+- **Import from a link** — paste a `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `vpn://`, `awg://` or `ssh://` share link and the profile is created for you.
 - **AmneziaWG without a TUN adapter** — AWG tunnels run inside the app on a userspace network stack: no administrator rights, no system network changes.
 - **Subscriptions** — add a subscription URL (🔗) and profiles are imported and refreshed on a schedule. Every profile is shown under the inbound title of its link (`🇫🇮 firstVLESS`, `🇩🇪 deepVLESS`) in the order the subscription returns them; an AmneziaWG link carries no name, so its profile is labelled `AmneziaWG-N` (N — the position of the link in the subscription). Emoji flags are drawn as real flags by the bundled `web/fonts/TwemojiCountryFlags.woff2`, so they look the same on every system.
 - **Routing rules** — the 🔀 dialog splits traffic per domain, `geosite.dat` / `geoip.dat` tag, IP/CIDR, port, protocol and network: block, send direct, or route through the proxy. Two presets (private IPs, BitTorrent) ship enabled.
@@ -97,7 +106,7 @@ AmneziaWG profiles run the tunnel **in-process** via [amneziawg-go](https://gith
 <details>
 <summary>Under the hood</summary>
 
-- **Backend**: Go (standard library, plus `golang.org/x/sys` for the Windows registry, `golang.org/x/net` for the HTTP/2 client of the Xray stats API, `fyne.io/systray` + `github.com/godbus/dbus/v5` for the system tray on Windows/Linux, and `github.com/amnezia-vpn/amneziawg-go/v3` + gVisor netstack for in-process AmneziaWG tunnels).
+- **Backend**: Go (standard library, plus `golang.org/x/sys` for the Windows registry, `golang.org/x/net` for the HTTP/2 client of the Xray stats API, `fyne.io/systray` + `github.com/godbus/dbus/v5` for the system tray on Windows/Linux, `github.com/amnezia-vpn/amneziawg-go/v3` + gVisor netstack for in-process AmneziaWG tunnels, and `golang.org/x/crypto/ssh` for the in-process SSH client).
 - **Frontend**: plain HTML/CSS/JS in the `web\` folder — served as-is, editable on the fly without rebuilding.
 - **Versioning**: semantic `MAJOR.MINOR.PATCH`; the app version and the Xray core version are shown as badges in the UI header and available via `xraygoui.exe -version` and `GET /api/status`. See [VERSIONING.md](VERSIONING.md).
 
@@ -146,10 +155,12 @@ xrayGOUI\
 ├── cmd\distbuild\      — portable distribution builder
 └── internal\
     ├── config\         — storage + Xray config generation
-    ├── awg\            — in-process AmneziaWG tunnel + local SOCKS5 front-end
+    ├── awg\            — in-process AmneziaWG tunnel engine
+    ├── sshtun\         — in-process SSH tunnel engine (ssh -D style)
+    ├── socks5\         — loopback SOCKS5 front-end shared by the tunnel engines
     ├── runner\         — starting/stopping the Xray process
     ├── proxy\          — OS system proxy (Windows: HKCU registry)
-    ├── tester\         — connection test (DNS, TCP, TLS, proxy) + speed test
+    ├── tester\         — connection test (DNS, TCP/TLS/SSH, proxy) + speed test
     ├── xrayapi\        — minimal gRPC client for the Xray stats API
     ├── geodata\        — geoip.dat / geosite.dat download and refresh
     ├── subscription\   — subscription fetching and scheduled sync
@@ -229,7 +240,7 @@ The Xray core is not part of the repository: the workflow downloads the latest s
 | POST | `/api/profiles/convert` | convert between the form spec and raw outbound |
 | POST | `/api/start/{name}` | start Xray with a profile (stops the running one first if it is a different profile) |
 | POST | `/api/stop`, `/api/restart` | stop / restart |
-| POST | `/api/test/{name}` | test a profile's connection (DNS, TCP, TLS, proxy; TCP/TLS are skipped for the UDP protocols Hysteria2 and AmneziaWG) |
+| POST | `/api/test/{name}` | test a profile's connection (DNS, TCP/TLS or an SSH handshake, proxy; TCP/TLS are skipped for the UDP protocols Hysteria2 and AmneziaWG) |
 | GET | `/api/profiles/{name}/stats` | traffic counters + last connection check / speed test |
 | POST/GET/DELETE | `/api/profiles/{name}/speedtest` | start / poll / cancel the download speed test |
 | GET | `/api/logs?target=error\|access&profile=...&tail=N` | log tail |

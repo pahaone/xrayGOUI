@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>xrayGOUI — Portable Web UI Client for Xray-core (VLESS, REALITY, AmneziaWG)</title>
-  <meta name="description" content="Portable GUI and web interface for the Xray-core client on Windows and Linux. VLESS, REALITY, Hysteria2, AmneziaWG (AWG 3.1), Trojan, VMess and Shadowsocks — no installation, no administrator rights.">
+  <meta name="description" content="Portable GUI and web interface for the Xray-core client on Windows and Linux. VLESS, REALITY, Hysteria2, AmneziaWG (AWG 3.1), SSH, Trojan, VMess and Shadowsocks — no installation, no administrator rights.">
   <meta name="keywords" content="xraygoui, xray-core gui, vless client windows, reality client, amneziawg windows, awg, hysteria2 client, portable proxy client, xray web ui">
   <meta name="author" content="pahaone">
   <meta name="theme-color" content="#0d1117">
@@ -16,14 +16,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="xrayGOUI">
   <meta property="og:title" content="xrayGOUI — Portable Web UI Client for Xray-core">
-  <meta property="og:description" content="Run VLESS, REALITY, Hysteria2 and AmneziaWG on Windows or Linux from one portable folder. No installation, no admin rights, no hand-edited JSON configs.">
+  <meta property="og:description" content="Run VLESS, REALITY, Hysteria2, AmneziaWG and SSH on Windows or Linux from one portable folder. No installation, no admin rights, no hand-edited JSON configs.">
   <meta property="og:url" content="https://pahaone.github.io/xrayGOUI/">
   <meta property="og:image" content="https://pahaone.github.io/xrayGOUI/screens/main-en.png">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="ru_RU">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="xrayGOUI — Portable Web UI Client for Xray-core">
-  <meta name="twitter:description" content="Run VLESS, REALITY, Hysteria2 and AmneziaWG on Windows or Linux from one portable folder.">
+  <meta name="twitter:description" content="Run VLESS, REALITY, Hysteria2, AmneziaWG and SSH on Windows or Linux from one portable folder.">
   <meta name="twitter:image" content="https://pahaone.github.io/xrayGOUI/screens/main-en.png">
 
   <!-- Structured data (Schema.org) -->
@@ -34,7 +34,7 @@
     "name": "xrayGOUI",
     "operatingSystem": "Windows 10, Windows 11, Linux",
     "applicationCategory": "NetworkingApplication",
-    "description": "Portable Windows GUI and web interface for the Xray-core client supporting VLESS, REALITY, VMess, Trojan, Hysteria2 and AmneziaWG.",
+    "description": "Portable Windows GUI and web interface for the Xray-core client supporting VLESS, REALITY, VMess, Trojan, Hysteria2, AmneziaWG and SSH.",
     "softwareVersion": "latest",
     "license": "https://opensource.org/licenses/Apache-2.0",
     "url": "https://pahaone.github.io/xrayGOUI/",
@@ -56,7 +56,7 @@
         </div>
       </div>
       <h1>xrayGOUI</h1>
-      <p class="subtitle" data-i18n-html="hero.subtitle">Portable GUI and web interface for <strong>Xray-core</strong>. Run VLESS, REALITY, Hysteria2 and AmneziaWG on Windows or Linux — no installation, no admin rights, no hand-edited JSON configs.</p>
+      <p class="subtitle" data-i18n-html="hero.subtitle">Portable GUI and web interface for <strong>Xray-core</strong>. Run VLESS, REALITY, Hysteria2, AmneziaWG and SSH on Windows or Linux — no installation, no admin rights, no hand-edited JSON configs.</p>
       <div class="buttons">
         <a href="https://github.com/pahaone/xrayGOUI/releases/latest" id="dl-win" class="btn btn-primary" data-i18n="hero.dlWin">Download for Windows (x64)</a>
         <a href="https://github.com/pahaone/xrayGOUI/releases/latest" id="dl-linux" class="btn btn-secondary" data-i18n="hero.dlLinux">Download for Linux (x64)</a>
@@ -73,7 +73,7 @@
     <section class="grid">
       <div class="card">
         <h3 data-i18n="card1.title">Every modern protocol</h3>
-        <p data-i18n="card1.desc">VLESS (XTLS-RPRX-Vision, REALITY, TLS), VMess, Trojan, Shadowsocks, Hysteria2 and AmneziaWG (AWG 3.1).</p>
+        <p data-i18n="card1.desc">VLESS (XTLS-RPRX-Vision, REALITY, TLS), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG (AWG 3.1) and SSH.</p>
       </div>
       <div class="card">
         <h3 data-i18n="card2.title">AmneziaWG without a TUN adapter</h3>
@@ -139,10 +139,10 @@ cd xraygoui</pre>
     <h2 class="section-title" data-i18n="proto.title">Supported protocols and transports</h2>
     <section class="panel">
       <ul class="kv">
-        <li><b data-i18n="proto.outbounds">Outbounds</b><span data-i18n-html="proto.outbounds.value">VLESS (including the <code>xtls-rprx-vision</code> flow, REALITY, TLS), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG (AWG 3.1) and a direct (freedom) outbound.</span></li>
+        <li><b data-i18n="proto.outbounds">Outbounds</b><span data-i18n-html="proto.outbounds.value">VLESS (including the <code>xtls-rprx-vision</code> flow, REALITY, TLS), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG (AWG 3.1), SSH and a direct (freedom) outbound.</span></li>
         <li><b data-i18n="proto.transports">Transports</b><span data-i18n="proto.transports.value">TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).</span></li>
         <li><b data-i18n="proto.inbound">Inbound</b><span data-i18n-html="proto.inbound.value">A single mixed port that serves both HTTP and SOCKS5 (default <code>127.0.0.1:10808</code>) — flip it on as the system proxy or point any application to it.</span></li>
-        <li><b data-i18n="proto.import">Import &amp; subscriptions</b><span data-i18n-html="proto.import.value">Paste a <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code> or <code>awg://</code> share link — or add a subscription URL and profiles are imported and refreshed on a schedule; every profile is shown under the inbound name of its link (emoji flags drawn as real flags) in the order of the subscription.</span></li>
+        <li><b data-i18n="proto.import">Import &amp; subscriptions</b><span data-i18n-html="proto.import.value">Paste a <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code>, <code>awg://</code> or <code>ssh://</code> share link — or add a subscription URL and profiles are imported and refreshed on a schedule; every profile is shown under the inbound name of its link (emoji flags drawn as real flags) in the order of the subscription.</span></li>
         <li><b data-i18n="proto.updates">Updates</b><span data-i18n-html="proto.updates.value">The app checks GitHub daily for a fresh Xray core release and for a new xrayGOUI build; both are installed only on your command, after SHA256 verification, and keep <code>data\</code> and <code>geodata\</code> intact. <code>geoip.dat</code> / <code>geosite.dat</code> are refreshed automatically.</span></li>
       </ul>
     </section>

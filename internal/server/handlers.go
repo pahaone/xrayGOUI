@@ -306,6 +306,9 @@ func checkOutbound(o map[string]any) (string, map[string]string) {
 	if key := config.CheckUdphopOutbound(o); key != "" {
 		return key, nil
 	}
+	if key := config.ValidateSshForm(config.SpecFromXray(o)); key != "" {
+		return key, nil
+	}
 	return "", nil
 }
 
@@ -347,6 +350,10 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if key := config.ValidateAwgForm(*body.Spec); key != "" {
+			writeError(w, http.StatusBadRequest, key)
+			return
+		}
+		if key := config.ValidateSshForm(*body.Spec); key != "" {
 			writeError(w, http.StatusBadRequest, key)
 			return
 		}
@@ -409,6 +416,10 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if key := config.ValidateAwgForm(*body.Spec); key != "" {
+			writeError(w, http.StatusBadRequest, key)
+			return
+		}
+		if key := config.ValidateSshForm(*body.Spec); key != "" {
 			writeError(w, http.StatusBadRequest, key)
 			return
 		}
@@ -514,6 +525,10 @@ func (s *Server) handleImportProfile(w http.ResponseWriter, r *http.Request) {
 			// An AmneziaWG link carries no name at all: the profile is
 			// called after the protocol (a collision gets "-2", "-3", ...).
 			title = "AmneziaWG"
+		}
+		if title == "" && config.OutboundProtocol(ob) == "ssh" {
+			// Same for an ssh:// link without a fragment.
+			title = "SSH"
 		}
 		name = config.ProfileSlug(title)
 		if name == "" {

@@ -246,8 +246,8 @@ func main() {
 			if name := rn.CurrentProfile(); name != "" {
 				_ = store.SaveLastProfile(name)
 			}
-			_ = rn.Stop() // kill Xray if it is running
-			srv.StopAwg() // stop the in-process AmneziaWG tunnel, if any
+			_ = rn.Stop()    // kill Xray if it is running
+			srv.StopTunnel() // stop the in-process tunnel (AmneziaWG / SSH), if any
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			_ = httpSrv.Shutdown(ctx)

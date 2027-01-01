@@ -22,6 +22,7 @@ import (
 	"github.com/amnezia-vpn/amneziawg-go/v3/tun/netstack"
 
 	"xraygoui/internal/config"
+	"xraygoui/internal/socks5"
 )
 
 // Engine is a running AmneziaWG tunnel with its local SOCKS5 listener.
@@ -29,7 +30,7 @@ type Engine struct {
 	mu      sync.Mutex
 	dev     *device.Device
 	tun     *netstack.Net
-	ln      net.Listener
+	sock    *socks5.Server
 	port    int
 	logFile *os.File
 	closed  bool
@@ -92,13 +93,13 @@ func Start(o config.OutboundSpec, port int, logPath string) (*Engine, error) {
 		e.closeDevice()
 		return nil, fmt.Errorf("не удалось поднять AmneziaWG: %w", err)
 	}
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	sock, err := socks5.Listen(port, tnet, nil)
 	if err != nil {
 		e.closeDevice()
 		return nil, fmt.Errorf("не удалось занять локальный порт %d: %w", port, err)
 	}
-	e.ln = ln
-	go e.serve()
+	e.sock = sock
+	e.port = sock.Port()
 	return e, nil
 }
 
@@ -113,8 +114,9 @@ func (e *Engine) Stop() {
 		return
 	}
 	e.closed = true
-	if e.ln != nil {
-		_ = e.ln.Close()
+	if e.sock != nil {
+		e.sock.Stop()
+		e.sock = nil
 	}
 	e.closeDevice()
 }
@@ -133,17 +135,6 @@ func (e *Engine) closeDevice() {
 	if e.logFile != nil {
 		_ = e.logFile.Close()
 		e.logFile = nil
-	}
-}
-
-// serve accepts SOCKS5 clients until the listener is closed.
-func (e *Engine) serve() {
-	for {
-		c, err := e.ln.Accept()
-		if err != nil {
-			return
-		}
-		go e.handleConn(c)
 	}
 }
 

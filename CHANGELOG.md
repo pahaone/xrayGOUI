@@ -9,6 +9,21 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.34.0] - 2027-01-01
+
+### Added
+- **SSH protocol** (`ssh` outbound): the app dials the server in-process with `golang.org/x/crypto/ssh` (the same dynamic port forwarding as `ssh -D`) and exposes it as a loopback SOCKS5 port that Xray chains through — routing rules, traffic statistics and the mixed port work as with the other protocols. New profile form fields: `sshUser`, `sshPassword`, `sshPrivateKey` (OpenSSH/PEM, an alternative to the password), `sshPrivateKeyPassphrase` and `sshHostKey` (optional pinned server key: `SHA256:…`, `MD5:aa:bb:…` or a hex SHA-256; empty accepts any key). Authentication supports password, keyboard-interactive and public key; the server host name is resolved remotely; `keepalive@openssh.com` is sent every 30 s and a dead connection is re-dialled transparently. Only TCP is tunnelled (the SSH protocol has no UDP forwarding): Xray's DNS queries to UDP port 53 are served as DNS-over-TCP (RFC 1035 §4.2.2), any other UDP traffic is dropped.
+- `ssh://` share links: `ssh://user:password@host:22#ProfileName` with an optional `?hostKey=SHA256%3A…` pin (default port 22, the password may be omitted when a private key is used). A link without a fragment creates a profile named `SSH` (then `SSH-2`, `SSH-3`, …).
+- New `internal/sshtun` package — the SSH tunnel engine (`Start`/`Port`/`Stop`/`Check`, keepalive, lazy reconnect, host key pinning, DNS-over-TCP adapter) with in-process test servers covering CONNECT, DNS-over-TCP, host key pins, private key auth and reconnects.
+- New `internal/socks5` package — the loopback SOCKS5 front-end (RFC 1928: no-auth CONNECT and UDP ASSOCIATE) shared by the tunnel engines; AmneziaWG now uses it instead of its own copy, the behaviour is unchanged.
+- `config.ValidateSshForm`, `config.ValidSshHostKey`, `config.ReplaceProxyWithLocalSocks` (replaces the AmneziaWG-only `ReplaceProxyWithAwgSocks` and handles `amneziawg` + `ssh`), `Store.ProfileSshPort` and the `ssh-port` cache file in the profile folder.
+- Connection test (`/api/test/{name}`): a new SSH step (`test.step.ssh`) that performs the SSH handshake with authentication instead of the generic TCP/TLS check; the profile is served by the SSH engine and the tunnel log goes to `data\profiles\<name>\ssh.log`.
+- Web UI: the SSH protocol in the protocol selector with its own fields (user, password, private key textarea, key passphrase, host key pin) and port placeholder `22`; the transport/security sections are hidden like for AmneziaWG; new ru/en dictionary keys (`field.ssh*`, `err.badSsh*`, `test.step.ssh`). The protocol/link lists in the «About» dialog, the site (`docs/`) and both READMEs mention SSH.
+
+### Changed
+- `internal/server/awg.go` is generalised into `internal/server/tunnel.go`: a single `tunnelState`/`startTunnelFor`/`stopTunnel`/`stopTunnelFor` lifecycle for the in-process engines (`amneziawg` and `ssh`), `Server.StopAwg` → `Server.StopTunnel`.
+- `golang.org/x/crypto` is now a direct dependency of the module.
+
 ## [1.33.3] - 2027-01-01
 
 ### Changed

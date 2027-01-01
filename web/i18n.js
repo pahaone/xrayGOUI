@@ -166,6 +166,11 @@ const I18N = {
       'field.awgPresharedKey': 'Общий ключ (PresharedKey, необязательно)',
       'field.awgAddress': 'Адрес интерфейса (Address, CIDR)',
       'field.awgDns': 'DNS туннеля',
+      'field.sshUser': 'Пользователь SSH',
+      'field.sshPassword': 'Пароль SSH',
+      'field.sshPrivateKey': 'Приватный ключ SSH (OpenSSH/PEM, вместо пароля)',
+      'field.sshPrivateKeyPassphrase': 'Пароль приватного ключа (passphrase)',
+      'field.sshHostKey': 'Отпечаток ключа сервера (SHA256:…, MD5:… или hex; пусто — принимать любой)',
       'option.none': '(нет)',
       'option.default': '(по умолчанию)',
 
@@ -181,6 +186,7 @@ const I18N = {
       'test.step.tcp': 'TCP-подключение {addr}',
       'test.step.tcpSkippedHy2': 'Hysteria2 использует QUIC/UDP, TCP-проверка неприменима',
       'test.step.tcpSkippedAwg': 'AmneziaWG использует UDP, TCP-проверка неприменима',
+      'test.step.ssh': 'SSH-подключение {user}@{addr}',
       'test.step.tls': 'TLS-handshake ({security})',
       'test.step.viaProxy': 'Запрос через прокси {addr}',
       'test.step.directRequest': 'Запрос напрямую (Xray не запущен)',
@@ -295,11 +301,11 @@ const I18N = {
       'about.appVersion': 'xrayGOUI {version}',
       'about.xrayVersion': 'Ядро Xray {version}',
       // Rich text of the about dialog: rendered through data-i18n-html.
-      'about.intro': '<strong>xrayGOUI</strong> — портативный интерфейс (значок в системном трее и веб-интерфейс на <code>127.0.0.1:8899</code>) для ядра <a href="https://github.com/XTLS/Xray-core" target="_blank" rel="noopener noreferrer">Xray-core</a>: VLESS, VMess, Trojan, Shadowsocks, Hysteria2 и AmneziaWG в Windows и Linux — без установки, без прав администратора и без ручной правки JSON.',
+      'about.intro': '<strong>xrayGOUI</strong> — портативный интерфейс (значок в системном трее и веб-интерфейс на <code>127.0.0.1:8899</code>) для ядра <a href="https://github.com/XTLS/Xray-core" target="_blank" rel="noopener noreferrer">Xray-core</a>: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG и SSH в Windows и Linux — без установки, без прав администратора и без ручной правки JSON.',
       'about.featuresTitle': 'Возможности',
-      'about.features': '<li>Протоколы: VLESS (REALITY, TLS, flow <code>xtls-rprx-vision</code>), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG.</li>' +
+      'about.features': '<li>Протоколы: VLESS (REALITY, TLS, flow <code>xtls-rprx-vision</code>), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG, SSH.</li>' +
         '<li>Транспорты: TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).</li>' +
-        '<li>Импорт ссылок <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code>, <code>awg://</code> и подписки с автообновлением.</li>' +
+        '<li>Импорт ссылок <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code>, <code>awg://</code>, <code>ssh://</code> и подписки с автообновлением.</li>' +
         '<li>Маршрутизация по домену, geosite / geoip, IP/CIDR, порту и протоколу.</li>' +
         '<li>Системный прокси в один клик (Windows), проверка соединения и скорости, обновление ядра и geo-данных из интерфейса.</li>',
       'about.bot': '🤖 Нужна подписка на VPN? Её выдаёт <a href="https://t.me/psychingNet_bot" target="_blank" rel="noopener noreferrer">Telegram-бот</a> — ссылку на подписку можно добавить в окне «Подписки».',
@@ -367,6 +373,9 @@ const I18N = {
       'err.badAwgMtu': 'MTU должен быть числом от 0 до 65535 (пустое значение — по умолчанию 1420)',
       'err.badAwgNumber': 'числовой параметр AmneziaWG должен быть неотрицательным числом или диапазоном (пример: 5 или 50-130)',
       'err.badAwgBool': 'переключатель AmneziaWG должен быть on или off',
+      'err.badSshUser': 'не задан пользователь SSH',
+      'err.badSshAuth': 'для SSH-профиля нужен пароль или приватный ключ',
+      'err.badSshHostKey': 'некорректный отпечаток ключа сервера SSH (пример: SHA256:…, MD5:aa:bb:… или hex SHA-256)',
       'err.badOutbound': 'некорректный outbound: ожидается JSON-объект',
       'err.routingNoProxy': 'правила маршрутизации ссылаются на прокси-сервер, но у профиля выбран протокол direct (без сервера)',
       'err.badRoutingAction': 'недопустимое действие правила маршрутизации',
@@ -544,6 +553,11 @@ const I18N = {
       'field.awgPresharedKey': 'Preshared key (PresharedKey, optional)',
       'field.awgAddress': 'Interface address (Address, CIDR)',
       'field.awgDns': 'Tunnel DNS',
+      'field.sshUser': 'SSH user',
+      'field.sshPassword': 'SSH password',
+      'field.sshPrivateKey': 'SSH private key (OpenSSH/PEM, instead of the password)',
+      'field.sshPrivateKeyPassphrase': 'Private key passphrase',
+      'field.sshHostKey': 'Server key fingerprint (SHA256:…, MD5:… or hex; empty accepts any)',
       'option.none': '(none)',
       'option.default': '(default)',
 
@@ -559,6 +573,7 @@ const I18N = {
       'test.step.tcp': 'TCP connection {addr}',
       'test.step.tcpSkippedHy2': 'Hysteria2 uses QUIC/UDP, the TCP check is not applicable',
       'test.step.tcpSkippedAwg': 'AmneziaWG uses UDP, the TCP check is not applicable',
+      'test.step.ssh': 'SSH connection {user}@{addr}',
       'test.step.tls': 'TLS handshake ({security})',
       'test.step.viaProxy': 'Request via proxy {addr}',
       'test.step.directRequest': 'Direct request (Xray is not running)',
@@ -673,11 +688,11 @@ const I18N = {
       'about.appVersion': 'xrayGOUI {version}',
       'about.xrayVersion': 'Xray core {version}',
       // Rich text of the about dialog: rendered through data-i18n-html.
-      'about.intro': '<strong>xrayGOUI</strong> — a portable interface (a system-tray icon plus a web UI on <code>127.0.0.1:8899</code>) for the <a href="https://github.com/XTLS/Xray-core" target="_blank" rel="noopener noreferrer">Xray-core</a> engine: VLESS, VMess, Trojan, Shadowsocks, Hysteria2 and AmneziaWG on Windows and Linux — no installation, no admin rights and no hand-edited JSON.',
+      'about.intro': '<strong>xrayGOUI</strong> — a portable interface (a system-tray icon plus a web UI on <code>127.0.0.1:8899</code>) for the <a href="https://github.com/XTLS/Xray-core" target="_blank" rel="noopener noreferrer">Xray-core</a> engine: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG and SSH on Windows and Linux — no installation, no admin rights and no hand-edited JSON.',
       'about.featuresTitle': 'Features',
-      'about.features': '<li>Protocols: VLESS (REALITY, TLS, <code>xtls-rprx-vision</code> flow), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG.</li>' +
+      'about.features': '<li>Protocols: VLESS (REALITY, TLS, <code>xtls-rprx-vision</code> flow), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG, SSH.</li>' +
         '<li>Transports: TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).</li>' +
-        '<li>Import of <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code> and <code>awg://</code> links, plus subscriptions that refresh automatically.</li>' +
+        '<li>Import of <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code>, <code>awg://</code> and <code>ssh://</code> links, plus subscriptions that refresh automatically.</li>' +
         '<li>Routing by domain, geosite / geoip, IP/CIDR, port and protocol.</li>' +
         '<li>One-click system proxy (Windows), connection and speed tests, core and geo data updates from the interface.</li>',
       'about.bot': '🤖 Need a VPN subscription? The <a href="https://t.me/psychingNet_bot" target="_blank" rel="noopener noreferrer">Telegram bot</a> issues one — its subscription link can be added in the «Subscriptions» dialog.',
@@ -745,6 +760,9 @@ const I18N = {
       'err.badAwgMtu': 'MTU must be a number between 0 and 65535 (empty means the default 1420)',
       'err.badAwgNumber': 'a numeric AmneziaWG parameter must be a non-negative number or range (example: 5 or 50-130)',
       'err.badAwgBool': 'an AmneziaWG toggle must be on or off',
+      'err.badSshUser': 'the SSH user is not set',
+      'err.badSshAuth': 'an SSH profile needs a password or a private key',
+      'err.badSshHostKey': 'invalid SSH server key fingerprint (example: SHA256:…, MD5:aa:bb:… or a hex SHA-256)',
       'err.badOutbound': 'invalid outbound: a JSON object is expected',
       'err.routingNoProxy': 'routing rules reference the proxy server, but the profile protocol is direct (no server)',
       'err.badRoutingAction': 'invalid routing rule action',

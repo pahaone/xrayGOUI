@@ -1,4 +1,9 @@
-package awg
+// Package socks5 implements the loopback-only SOCKS5 front-end (RFC 1928)
+// shared by the in-process tunnel engines (AmneziaWG, SSH): no-auth CONNECT
+// and UDP ASSOCIATE. Every dial is delegated to a Dialer, so the tunnel
+// decides how the traffic leaves the machine (a netstack TUN, an SSH
+// channel, ...). Only loopback clients can reach the listener.
+package socks5
 
 import (
 	"context"
@@ -11,20 +16,76 @@ import (
 	"time"
 )
 
-// This file implements the local SOCKS5 front-end of the AmneziaWG engine
-// (RFC 1928): no-auth CONNECT and UDP ASSOCIATE. All dials go through the
-// netstack TUN, so both TCP and UDP (and the DNS lookups of domain targets)
-// travel inside the tunnel. Only loopback clients can reach the listener.
-
 const (
-	socksDialTimeout = 15 * time.Second
+	// DialTimeout is the dial timeout of a single outbound connection.
+	DialTimeout = 15 * time.Second
 	// udpIdleTimeout closes a UDP association whose client went silent.
 	udpIdleTimeout = 2 * time.Minute
 	udpBufSize     = 65535
 )
 
+// Dialer opens the outbound connections of the proxy. network is "tcp" or
+// "udp"; target is "host:port" (a domain name is resolved by the dialer's
+// side, as with `ssh -D`).
+type Dialer interface {
+	DialContext(ctx context.Context, network, target string) (net.Conn, error)
+}
+
+// Server is a SOCKS5 listener bound to 127.0.0.1.
+type Server struct {
+	dial Dialer
+	ln   net.Listener
+	port int
+	logf func(string, ...any)
+}
+
+// Listen binds 127.0.0.1:port, starts accepting clients and returns the
+// running server. logf receives the connection diagnostics (may be nil).
+func Listen(port int, d Dialer, logf func(string, ...any)) (*Server, error) {
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{dial: d, ln: ln, logf: logf}
+	if addr, ok := ln.Addr().(*net.TCPAddr); ok {
+		s.port = addr.Port
+	} else {
+		s.port = port
+	}
+	go s.serve()
+	return s, nil
+}
+
+// Port returns the local TCP port the server listens on.
+func (s *Server) Port() int { return s.port }
+
+// Stop closes the listener; the accepted client connections finish on their
+// own (their outbound side is closed by the tunnel engine).
+func (s *Server) Stop() {
+	if s.ln != nil {
+		_ = s.ln.Close()
+	}
+}
+
+func (s *Server) logfPrint(format string, args ...any) {
+	if s.logf != nil {
+		s.logf(format, args...)
+	}
+}
+
+// serve accepts SOCKS5 clients until the listener is closed.
+func (s *Server) serve() {
+	for {
+		c, err := s.ln.Accept()
+		if err != nil {
+			return
+		}
+		go s.handleConn(c)
+	}
+}
+
 // handleConn serves one SOCKS5 client connection.
-func (e *Engine) handleConn(c net.Conn) {
+func (s *Server) handleConn(c net.Conn) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 	// Greeting: VER NMETHODS METHODS...
@@ -58,9 +119,9 @@ func (e *Engine) handleConn(c net.Conn) {
 	_ = c.SetDeadline(time.Time{})
 	switch req[1] {
 	case 1: // CONNECT
-		e.socksConnect(c, target)
+		s.socksConnect(c, target)
 	case 3: // UDP ASSOCIATE
-		e.socksUDP(c)
+		s.socksUDP(c)
 	default:
 		_, _ = c.Write([]byte{5, 7, 0, 1, 0, 0, 0, 0, 0, 0}) // command not supported
 	}
@@ -104,11 +165,12 @@ func socksReply(c net.Conn, rep byte) error {
 }
 
 // socksConnect dials the target through the tunnel and pipes the bytes.
-func (e *Engine) socksConnect(c net.Conn, target string) {
-	ctx, cancel := context.WithTimeout(context.Background(), socksDialTimeout)
+func (s *Server) socksConnect(c net.Conn, target string) {
+	ctx, cancel := context.WithTimeout(context.Background(), DialTimeout)
 	defer cancel()
-	remote, err := e.tun.DialContext(ctx, "tcp", target)
+	remote, err := s.dial.DialContext(ctx, "tcp", target)
 	if err != nil {
+		s.logfPrint("socks5: %s: %v", target, err)
 		_ = socksReply(c, 5) // connection refused / unreachable
 		return
 	}
@@ -135,7 +197,7 @@ func closeWrite(c net.Conn) {
 // datagrams over a local UDP socket; each is unwrapped, sent through the
 // tunnel and the answer is wrapped back. The association lives as long as
 // the TCP control connection stays open.
-func (e *Engine) socksUDP(c net.Conn) {
+func (s *Server) socksUDP(c net.Conn) {
 	clientIP := c.RemoteAddr().(*net.TCPAddr).IP
 	uc, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
 	if err != nil {
@@ -184,10 +246,11 @@ func (e *Engine) socksUDP(c net.Conn) {
 		if r, ok := remotes[target]; ok {
 			return r, nil
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), socksDialTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), DialTimeout)
 		defer cancel()
-		r, err := e.tun.DialContext(ctx, "udp", target)
+		r, err := s.dial.DialContext(ctx, "udp", target)
 		if err != nil {
+			s.logfPrint("socks5: udp %s: %v", target, err)
 			return nil, err
 		}
 		remotes[target] = r
@@ -251,7 +314,7 @@ func (e *Engine) socksUDP(c net.Conn) {
 		if err != nil {
 			continue
 		}
-		_ = r.SetWriteDeadline(time.Now().Add(socksDialTimeout))
+		_ = r.SetWriteDeadline(time.Now().Add(DialTimeout))
 		_, _ = r.Write(data)
 	}
 }

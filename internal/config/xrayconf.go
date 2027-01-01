@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/netip"
@@ -258,8 +259,49 @@ func buildServerSettings(o OutboundSpec) map[string]any {
 		}
 	case "amneziawg":
 		return buildAwgSettings(o)
+	case "ssh":
+		return buildSshSettings(o)
 	}
 	return map[string]any{}
+}
+
+// specSshPointers returns the settings-key → spec-field-pointer mapping of the
+// SSH credentials (a method so the pointers refer to the concrete spec).
+func specSshPointers(o *OutboundSpec) []struct {
+	key   string
+	field *string
+} {
+	return []struct {
+		key   string
+		field *string
+	}{
+		{"user", &o.SshUser},
+		{"password", &o.SshPassword},
+		{"privateKey", &o.SshPrivateKey},
+		{"privateKeyPassphrase", &o.SshPrivateKeyPassphrase},
+		{"hostKey", &o.SshHostKey},
+	}
+}
+
+// buildSshSettings emits the settings of an "ssh" outbound: the server
+// endpoint plus the SSH credentials. This is an xrayGOUI pseudo-protocol —
+// Xray-core cannot dial it; BuildXrayConfig replaces the outbound with a
+// SOCKS5 chain through the in-process SSH engine (see sshtun).
+func buildSshSettings(o OutboundSpec) map[string]any {
+	port := o.Port
+	if port == 0 {
+		port = 22
+	}
+	s := map[string]any{
+		"address": o.Address,
+		"port":    port,
+	}
+	for _, kv := range specSshPointers(&o) {
+		if *kv.field != "" {
+			s[kv.key] = *kv.field
+		}
+	}
+	return s
 }
 
 // specAwgPointers returns the settings-key → spec-field-pointer mapping for
@@ -327,12 +369,20 @@ func buildAwgSettings(o OutboundSpec) map[string]any {
 	return s
 }
 
-// ReplaceProxyWithAwgSocks rewrites the "proxy" outbound of a generated
-// config into a SOCKS5 outbound pointing at the local AmneziaWG tunnel
-// engine, preserving the outbound tag so the routing rules keep working.
-func ReplaceProxyWithAwgSocks(cfg *XrayConfig, port int) {
+// isLocalSocksProtocol reports whether the protocol is a xrayGOUI
+// pseudo-protocol that Xray cannot dial on its own: its traffic is carried by
+// an in-process tunnel engine exposed as a local SOCKS5 proxy.
+func isLocalSocksProtocol(proto string) bool {
+	return proto == "amneziawg" || proto == "ssh"
+}
+
+// ReplaceProxyWithLocalSocks rewrites the "proxy" outbound of a generated
+// config into a SOCKS5 outbound pointing at the local SOCKS5 port of the
+// in-process tunnel engine (AmneziaWG or SSH), preserving the outbound tag so
+// the routing rules keep working.
+func ReplaceProxyWithLocalSocks(cfg *XrayConfig, port int) {
 	for i, ob := range cfg.Outbounds {
-		if OutboundProtocol(ob) != "amneziawg" {
+		if !isLocalSocksProtocol(OutboundProtocol(ob)) {
 			continue
 		}
 		tag := asString(ob["tag"])
@@ -355,10 +405,10 @@ func buildStreamSettings(o OutboundSpec) map[string]any {
 	if network == "" {
 		network = "tcp"
 	}
-	// AmneziaWG is a UDP tunnel handled by the in-process engine; the
+	// AmneziaWG and SSH are tunnels handled by the in-process engines; the
 	// streamSettings are a placeholder (the generated config replaces the
 	// outbound with a plain SOCKS5 chain, which carries no stream settings).
-	if o.Protocol == "amneziawg" {
+	if isLocalSocksProtocol(o.Protocol) {
 		return map[string]any{"network": "raw", "security": "none"}
 	}
 	// Hysteria2 always rides on its own QUIC transport with TLS.
@@ -679,6 +729,74 @@ func awgUintRangeValid(s string) bool {
 	return true
 }
 
+// ValidateSshForm checks the SSH form fields of an outbound spec; it returns
+// an i18n error key, empty when valid. A user name and at least one credential
+// (a password or a private key) are required; the optional host key pin must
+// be a "SHA256:…", "MD5:…" or hex SHA-256 fingerprint. The private key itself
+// is parsed when the tunnel starts (see internal/sshtun).
+func ValidateSshForm(o OutboundSpec) string {
+	if o.Protocol != "ssh" {
+		return ""
+	}
+	if strings.TrimSpace(o.SshUser) == "" {
+		return "err.badSshUser"
+	}
+	if o.SshPassword == "" && strings.TrimSpace(o.SshPrivateKey) == "" {
+		return "err.badSshAuth"
+	}
+	if o.SshHostKey != "" && !ValidSshHostKey(o.SshHostKey) {
+		return "err.badSshHostKey"
+	}
+	return ""
+}
+
+// ValidSshHostKey reports whether s is a usable pinned SSH host key
+// fingerprint: "SHA256:<base64>", "MD5:aa:bb:…" (16 byte pairs) or a hex
+// SHA-256 (64 hex digits, ":" / "-" / space separators allowed).
+func ValidSshHostKey(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	if rest, ok := cutPrefixFold(s, "SHA256:"); ok {
+		rest = strings.TrimRight(rest, "=")
+		if rest == "" {
+			return false
+		}
+		_, err := base64.RawStdEncoding.DecodeString(rest)
+		return err == nil
+	}
+	if rest, ok := cutPrefixFold(s, "MD5:"); ok {
+		parts := strings.Split(rest, ":")
+		if len(parts) != 16 {
+			return false
+		}
+		for _, p := range parts {
+			if len(p) != 2 {
+				return false
+			}
+			if _, err := hex.DecodeString(p); err != nil {
+				return false
+			}
+		}
+		return true
+	}
+	h := strings.NewReplacer(":", "", "-", "", " ", "").Replace(s)
+	if len(h) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(h)
+	return err == nil
+}
+
+// cutPrefixFold is strings.CutPrefix with a case-insensitive prefix.
+func cutPrefixFold(s, prefix string) (string, bool) {
+	if len(s) < len(prefix) || !strings.EqualFold(s[:len(prefix)], prefix) {
+		return s, false
+	}
+	return s[len(prefix):], true
+}
+
 // ParseBandwidth parses a Hysteria2 brutal rate limit the way Xray's
 // Bandwidth.Bps does: a number followed by an optional unit (b/bps, k/kb/kbps,
 // m/mb/mbps, g/gb/gbps, t/tb/tbps, case-insensitive, spaces optional), in bits
@@ -873,6 +991,15 @@ func SpecFromXray(o map[string]any) OutboundSpec {
 		s.Port = asInt(settings["port"])
 		s.AwgMTU = asInt(settings["mtu"])
 		for _, kv := range specAwgPointers(&s) {
+			*kv.field = asString(settings[kv.key])
+		}
+	case "ssh":
+		s.Address = asString(settings["address"])
+		s.Port = asInt(settings["port"])
+		if s.Port == 0 {
+			s.Port = 22
+		}
+		for _, kv := range specSshPointers(&s) {
 			*kv.field = asString(settings[kv.key])
 		}
 	}
