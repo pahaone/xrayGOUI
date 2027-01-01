@@ -11,7 +11,16 @@ no `-ldflags` are needed when building.
 
 ## Bump rules
 
-**The version must be bumped after every completed task.** The bump type is chosen based on the nature of the task:
+**The version is bumped only when the task changes the application's own code**
+(sources of `xrayGOUI`: `cmd/`, `internal/`, the web interface and any other files
+that affect the binary, its behaviour or its UI). Tasks that only touch rules
+(`.clinerules`), documentation (`README.md`, `VERSIONING.md`), helper scripts
+(`bump_version.ps1`, `install.ps1`), Xray sources or other repository
+housekeeping files do **not** bump the version: `bump_version.ps1` is not run and
+no new `## [X.Y.Z]` section is added to `CHANGELOG.md` (they are still committed
+and pushed as usual).
+
+The bump type is chosen based on the nature of the code change:
 
 | Change | What to bump | Command |
 |---|---|---|
