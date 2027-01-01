@@ -9,6 +9,11 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.33.2] - 2027-01-01
+
+### Changed
+- Project rules (`.clinerules`, «Исходный код Xray» section): the Xray source code rule is no longer tied to a hard-coded version. The archive now follows the `Xray-core-<version>.zip` naming scheme in the project root and must be discovered at use time (the newest matching `Xray-core-*.zip` file), and the unpacked sources are expected to match the Xray core actually shipped in `Xray/` (`xray.exe -version`, `xrayVersion` in `GET /api/status`).
+
 ## [1.33.1] - 2027-01-01
 
 ### Changed
