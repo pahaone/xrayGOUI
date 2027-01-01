@@ -64,8 +64,14 @@ The `-m` message must be a meaningful description of the actual changes
 generic `bump version` — optionally with the version appended (`(v<version>)`).
 If the user explicitly forbids committing/pushing, skip these steps.
 
-Builds (`go build`, `go run ./cmd/distbuild`, etc.) are performed **only** on a separate
-explicit command — never automatically as part of a task or a version bump.
+The local application build (`go build -ldflags "-H=windowsgui" -o xraygoui.exe
+./cmd/xraygoui`) is performed **automatically as soon as the change is ready** —
+right after the application code edits are finished (and the version and
+`CHANGELOG.md` entry are updated when required), without waiting for a separate
+command. It is only needed when the task changed the application code; tasks that
+do not touch the code (rules, documentation, scripts) do not require a build. The
+release archives (`go run ./cmd/distbuild`) are still built by the release
+workflow — a local `distbuild` run is only for verification.
 
 The script is run from the project root and prints the result, for example:
 
