@@ -9,6 +9,12 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.33.3] - 2027-01-01
+
+### Changed
+- «About xrayGOUI» dialog redesigned: the column of six link buttons is replaced by formatted text with inline links — an intro paragraph, a «Features» list (protocols, transports, supported link schemes, routing), a highlighted call-to-action box for the Telegram bot subscription and a «Links» list (project website, source code, releases, changelog, Apache-2.0 license, Xray-core). The text block scrolls inside the dialog, the dialog itself is wider (`min-width: 480px`, `max-width: 720px`) and both locales are fully localised.
+- `web/i18n.js`: new `data-i18n-html` attribute handling in `I18N.apply()` — the dictionary string is rendered as HTML (`innerHTML`), so element attributes can carry markup (`<strong>`, `<code>`, `<a>`, `<li>`). The `about.desc` and `about.link.*` keys are replaced by `about.intro`, `about.featuresTitle`, `about.features`, `about.bot`, `about.linksTitle` and `about.links`; the text block follows the interface language even while the dialog is open.
+
 ## [1.33.2] - 2027-01-01
 
 ### Changed

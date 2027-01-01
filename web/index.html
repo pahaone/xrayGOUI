@@ -210,14 +210,28 @@
     <form>
       <h2 data-i18n="about.title">О xrayGOUI</h2>
       <div id="about-versions" class="about-versions"></div>
-      <p class="about-desc" data-i18n="about.desc">Портативный интерфейс для Xray-core: VLESS, VMess, Trojan, Shadowsocks, Hysteria2 и AmneziaWG в Windows и Linux — без установки, без прав администратора и без ручной правки JSON.</p>
-      <div class="about-links">
-        <a class="btn primary" href="https://t.me/psychingNet_bot" target="_blank" rel="noopener noreferrer" data-i18n="about.link.telegram">🤖 Получить подписку на VPN — Telegram-бот</a>
-        <a class="btn" href="https://github.com/pahaone/xrayGOUI" target="_blank" rel="noopener noreferrer" data-i18n="about.link.repo">Исходный код на GitHub</a>
-        <a class="btn" href="https://github.com/pahaone/xrayGOUI/releases" target="_blank" rel="noopener noreferrer" data-i18n="about.link.releases">Релизы и загрузка</a>
-        <a class="btn" href="https://pahaone.github.io/xrayGOUI/" target="_blank" rel="noopener noreferrer" data-i18n="about.link.site">Сайт проекта</a>
-        <a class="btn" href="https://github.com/pahaone/xrayGOUI/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" data-i18n="about.link.license">Лицензия Apache-2.0</a>
-        <a class="btn" href="https://github.com/XTLS/Xray-core" target="_blank" rel="noopener noreferrer" data-i18n="about.link.xray">Ядро Xray-core на GitHub</a>
+      <!-- The about text is rich text: paragraphs, headings, lists and inline
+           links are rendered from the data-i18n-html dictionary strings. -->
+      <div class="about-text">
+        <p data-i18n-html="about.intro"><strong>xrayGOUI</strong> — портативный интерфейс (значок в системном трее и веб-интерфейс на <code>127.0.0.1:8899</code>) для ядра <a href="https://github.com/XTLS/Xray-core" target="_blank" rel="noopener noreferrer">Xray-core</a>: VLESS, VMess, Trojan, Shadowsocks, Hysteria2 и AmneziaWG в Windows и Linux — без установки, без прав администратора и без ручной правки JSON.</p>
+        <h3 data-i18n="about.featuresTitle">Возможности</h3>
+        <ul data-i18n-html="about.features">
+          <li>Протоколы: VLESS (REALITY, TLS, flow <code>xtls-rprx-vision</code>), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG.</li>
+          <li>Транспорты: TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).</li>
+          <li>Импорт ссылок <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code>, <code>awg://</code> и подписки с автообновлением.</li>
+          <li>Маршрутизация по домену, geosite / geoip, IP/CIDR, порту и протоколу.</li>
+          <li>Системный прокси в один клик (Windows), проверка соединения и скорости, обновление ядра и geo-данных из интерфейса.</li>
+        </ul>
+        <p class="about-bot" data-i18n-html="about.bot">🤖 Нужна подписка на VPN? Её выдаёт <a href="https://t.me/psychingNet_bot" target="_blank" rel="noopener noreferrer">Telegram-бот</a> — ссылку на подписку можно добавить в окне «Подписки».</p>
+        <h3 data-i18n="about.linksTitle">Ссылки</h3>
+        <ul data-i18n-html="about.links">
+          <li><a href="https://pahaone.github.io/xrayGOUI/" target="_blank" rel="noopener noreferrer">Сайт проекта</a> — pahaone.github.io/xrayGOUI</li>
+          <li><a href="https://github.com/pahaone/xrayGOUI" target="_blank" rel="noopener noreferrer">Исходный код на GitHub</a> — pahaone/xrayGOUI</li>
+          <li><a href="https://github.com/pahaone/xrayGOUI/releases" target="_blank" rel="noopener noreferrer">Релизы и загрузка</a> — готовые архивы для Windows и Linux</li>
+          <li><a href="https://github.com/pahaone/xrayGOUI/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Список изменений</a> — что нового в каждой версии</li>
+          <li><a href="https://github.com/pahaone/xrayGOUI/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Лицензия Apache-2.0</a></li>
+          <li><a href="https://github.com/XTLS/Xray-core" target="_blank" rel="noopener noreferrer">Ядро Xray-core</a> — лицензия MPL-2.0</li>
+        </ul>
       </div>
       <p class="about-footnote" data-i18n="about.disclaimer">Проект не связан с авторами Xray-core. Ядро Xray распространяется под лицензией MPL-2.0.</p>
       <div class="dialog-actions">

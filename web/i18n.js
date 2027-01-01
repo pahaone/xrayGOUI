@@ -292,15 +292,24 @@ const I18N = {
       'toast.appUpdInstalling': 'Обновление xrayGOUI {version} загружено, приложение перезапускается',
 
       'about.title': 'О xrayGOUI',
-      'about.desc': 'Портативный интерфейс для Xray-core: VLESS, VMess, Trojan, Shadowsocks, Hysteria2 и AmneziaWG в Windows и Linux — без установки, без прав администратора и без ручной правки JSON.',
       'about.appVersion': 'xrayGOUI {version}',
       'about.xrayVersion': 'Ядро Xray {version}',
-      'about.link.telegram': '🤖 Получить подписку на VPN — Telegram-бот',
-      'about.link.repo': 'Исходный код на GitHub',
-      'about.link.releases': 'Релизы и загрузка',
-      'about.link.site': 'Сайт проекта',
-      'about.link.license': 'Лицензия Apache-2.0',
-      'about.link.xray': 'Ядро Xray-core на GitHub',
+      // Rich text of the about dialog: rendered through data-i18n-html.
+      'about.intro': '<strong>xrayGOUI</strong> — портативный интерфейс (значок в системном трее и веб-интерфейс на <code>127.0.0.1:8899</code>) для ядра <a href="https://github.com/XTLS/Xray-core" target="_blank" rel="noopener noreferrer">Xray-core</a>: VLESS, VMess, Trojan, Shadowsocks, Hysteria2 и AmneziaWG в Windows и Linux — без установки, без прав администратора и без ручной правки JSON.',
+      'about.featuresTitle': 'Возможности',
+      'about.features': '<li>Протоколы: VLESS (REALITY, TLS, flow <code>xtls-rprx-vision</code>), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG.</li>' +
+        '<li>Транспорты: TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).</li>' +
+        '<li>Импорт ссылок <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code>, <code>awg://</code> и подписки с автообновлением.</li>' +
+        '<li>Маршрутизация по домену, geosite / geoip, IP/CIDR, порту и протоколу.</li>' +
+        '<li>Системный прокси в один клик (Windows), проверка соединения и скорости, обновление ядра и geo-данных из интерфейса.</li>',
+      'about.bot': '🤖 Нужна подписка на VPN? Её выдаёт <a href="https://t.me/psychingNet_bot" target="_blank" rel="noopener noreferrer">Telegram-бот</a> — ссылку на подписку можно добавить в окне «Подписки».',
+      'about.linksTitle': 'Ссылки',
+      'about.links': '<li><a href="https://pahaone.github.io/xrayGOUI/" target="_blank" rel="noopener noreferrer">Сайт проекта</a> — pahaone.github.io/xrayGOUI</li>' +
+        '<li><a href="https://github.com/pahaone/xrayGOUI" target="_blank" rel="noopener noreferrer">Исходный код на GitHub</a> — pahaone/xrayGOUI</li>' +
+        '<li><a href="https://github.com/pahaone/xrayGOUI/releases" target="_blank" rel="noopener noreferrer">Релизы и загрузка</a> — готовые архивы для Windows и Linux</li>' +
+        '<li><a href="https://github.com/pahaone/xrayGOUI/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Список изменений</a> — что нового в каждой версии</li>' +
+        '<li><a href="https://github.com/pahaone/xrayGOUI/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Лицензия Apache-2.0</a></li>' +
+        '<li><a href="https://github.com/XTLS/Xray-core" target="_blank" rel="noopener noreferrer">Ядро Xray-core</a> — лицензия MPL-2.0</li>',
       'about.disclaimer': 'Проект не связан с авторами Xray-core. Ядро Xray распространяется под лицензией MPL-2.0.',
       'about.check': 'Проверить обновления',
       'about.close': 'Закрыть',
@@ -661,15 +670,24 @@ const I18N = {
       'toast.appUpdInstalling': 'xrayGOUI update {version} downloaded, the application is restarting',
 
       'about.title': 'About xrayGOUI',
-      'about.desc': 'Portable GUI and web interface for Xray-core: VLESS, VMess, Trojan, Shadowsocks, Hysteria2 and AmneziaWG on Windows and Linux — no installation, no admin rights, no hand-edited JSON.',
       'about.appVersion': 'xrayGOUI {version}',
       'about.xrayVersion': 'Xray core {version}',
-      'about.link.telegram': '🤖 Get a VPN subscription — Telegram bot',
-      'about.link.repo': 'Source code on GitHub',
-      'about.link.releases': 'Releases and downloads',
-      'about.link.site': 'Project website',
-      'about.link.license': 'Apache-2.0 license',
-      'about.link.xray': 'Xray-core on GitHub',
+      // Rich text of the about dialog: rendered through data-i18n-html.
+      'about.intro': '<strong>xrayGOUI</strong> — a portable interface (a system-tray icon plus a web UI on <code>127.0.0.1:8899</code>) for the <a href="https://github.com/XTLS/Xray-core" target="_blank" rel="noopener noreferrer">Xray-core</a> engine: VLESS, VMess, Trojan, Shadowsocks, Hysteria2 and AmneziaWG on Windows and Linux — no installation, no admin rights and no hand-edited JSON.',
+      'about.featuresTitle': 'Features',
+      'about.features': '<li>Protocols: VLESS (REALITY, TLS, <code>xtls-rprx-vision</code> flow), VMess, Trojan, Shadowsocks, Hysteria2, AmneziaWG.</li>' +
+        '<li>Transports: TCP, WebSocket, gRPC, XHTTP, Hysteria (QUIC).</li>' +
+        '<li>Import of <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code>, <code>vpn://</code> and <code>awg://</code> links, plus subscriptions that refresh automatically.</li>' +
+        '<li>Routing by domain, geosite / geoip, IP/CIDR, port and protocol.</li>' +
+        '<li>One-click system proxy (Windows), connection and speed tests, core and geo data updates from the interface.</li>',
+      'about.bot': '🤖 Need a VPN subscription? The <a href="https://t.me/psychingNet_bot" target="_blank" rel="noopener noreferrer">Telegram bot</a> issues one — its subscription link can be added in the «Subscriptions» dialog.',
+      'about.linksTitle': 'Links',
+      'about.links': '<li><a href="https://pahaone.github.io/xrayGOUI/" target="_blank" rel="noopener noreferrer">Project website</a> — pahaone.github.io/xrayGOUI</li>' +
+        '<li><a href="https://github.com/pahaone/xrayGOUI" target="_blank" rel="noopener noreferrer">Source code on GitHub</a> — pahaone/xrayGOUI</li>' +
+        '<li><a href="https://github.com/pahaone/xrayGOUI/releases" target="_blank" rel="noopener noreferrer">Releases and downloads</a> — ready-made archives for Windows and Linux</li>' +
+        '<li><a href="https://github.com/pahaone/xrayGOUI/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a> — what changed in every version</li>' +
+        '<li><a href="https://github.com/pahaone/xrayGOUI/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache-2.0 license</a></li>' +
+        '<li><a href="https://github.com/XTLS/Xray-core" target="_blank" rel="noopener noreferrer">Xray-core engine</a> — MPL-2.0 license</li>',
       'about.disclaimer': 'Not affiliated with the Xray-core authors. Xray-core is distributed under the MPL-2.0 license.',
       'about.check': 'Check for updates',
       'about.close': 'Close',
@@ -771,6 +789,11 @@ const I18N = {
   apply() {
     document.querySelectorAll('[data-i18n]').forEach((el) => {
       el.textContent = this.t(el.getAttribute('data-i18n'));
+    });
+    // data-i18n-html is used by the dictionary strings that carry markup
+    // (the rich text of the about dialog: <strong>, <code>, <a>, <li>).
+    document.querySelectorAll('[data-i18n-html]').forEach((el) => {
+      el.innerHTML = this.t(el.getAttribute('data-i18n-html'));
     });
     document.querySelectorAll('[data-i18n-title]').forEach((el) => {
       el.title = this.t(el.getAttribute('data-i18n-title'));

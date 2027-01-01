@@ -405,12 +405,53 @@ dialog h2 { margin: 0 0 14px; font-size: 17px; }
 
 /* ---------- about dialog ---------- */
 
-#about-dialog { min-width: 440px; max-width: 92vw; }
+/* The about dialog shows rich text (rendered from data-i18n-html): a wider
+   column with headings, bullet lists, inline code chips and links. */
+#about-dialog { min-width: 480px; max-width: 720px; width: 92vw; }
 .about-versions { font-size: 12px; color: var(--muted); margin: 0 0 12px; }
-.about-desc { font-size: 13px; line-height: 1.5; margin: 0 0 12px; }
-.about-links { display: flex; flex-direction: column; gap: 8px; }
-/* The project links are <a> elements styled as toolbar buttons. */
-.about-links a { text-decoration: none; display: flex; align-items: center; gap: 8px; }
+.about-text {
+  font-size: 13px;
+  line-height: 1.55;
+  max-height: 58vh;
+  overflow-y: auto;
+  padding-right: 6px;
+  /* Dark scrollbar: the default light one stands out from the dark panel. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.about-text h3 {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .6px;
+  color: var(--muted);
+  margin: 16px 0 6px;
+}
+.about-text p { margin: 0 0 8px; }
+.about-text ul { margin: 0 0 8px; padding-left: 20px; }
+.about-text li { margin: 0 0 4px; }
+.about-text strong { font-weight: 600; }
+.about-text a { color: var(--accent); text-decoration: none; }
+.about-text a:hover { text-decoration: underline; }
+.about-text code {
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+/* Chromium makes scrollable boxes keyboard-focusable and draws a bright focus
+   ring around the whole text block when the dialog opens: keep it subtle. */
+.about-text:focus { outline: 1px solid var(--border); outline-offset: 2px; }
+/* Call-to-action box: getting a VPN subscription from the Telegram bot. */
+.about-text .about-bot {
+  background: var(--panel2);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin: 12px 0 8px;
+}
 .about-footnote { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 12px 0 0; }
 
 .toast {
