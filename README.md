@@ -234,7 +234,7 @@ The Xray core is not part of the repository: the workflow downloads the latest s
 | GET/PUT | `/api/settings` | global settings |
 | GET/PUT | `/api/routing` | routing rules (shared by all profiles) |
 | GET/POST | `/api/profiles` | list / create profiles (a list item carries `displayName` — the inbound title of the link — and `order`, the position of the link in the subscription) |
-| GET/PUT/DELETE | `/api/profiles/{name}` | read / update / delete |
+| GET/PUT/DELETE | `/api/profiles/{name}` | read / update / delete (a `PUT` body may carry `displayName` to rename the profile label; on its own it keeps the outbound and does not restart Xray, an empty value falls back to the profile name) |
 | POST | `/api/profiles/import` | create a profile from a share link |
 | GET | `/api/profiles/{name}/fullconfig` | generated Xray config (read-only) |
 | POST | `/api/profiles/convert` | convert between the form spec and raw outbound |

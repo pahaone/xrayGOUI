@@ -234,7 +234,7 @@ git push origin main --tags
 | GET/PUT | `/api/settings` | общие настройки |
 | GET/PUT | `/api/routing` | правила маршрутизации (общие для всех профилей) |
 | GET/POST | `/api/profiles` | список / создание профилей (элемент списка содержит `displayName` — название инбаунда из ссылки — и `order` — позицию ссылки в подписке) |
-| GET/PUT/DELETE | `/api/profiles/{name}` | чтение / обновление / удаление |
+| GET/PUT/DELETE | `/api/profiles/{name}` | чтение / обновление / удаление (в теле `PUT` можно передать `displayName` — новую подпись профиля; само по себе поле не меняет outbound и не перезапускает Xray, пустое значение возвращает показ имени профиля) |
 | POST | `/api/profiles/import` | создать профиль из share-ссылки |
 | GET | `/api/profiles/{name}/fullconfig` | сгенерированный конфиг Xray (только чтение) |
 | POST | `/api/profiles/convert` | конвертация между формой и raw-outbound |

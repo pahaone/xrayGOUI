@@ -391,11 +391,15 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 // running. The body carries either the raw outbound ("outbound", full
 // replacement — from the JSON tab) or the flat form spec ("spec", merged into
 // the stored raw outbound so that raw-only fields survive — from the form).
+// An optional "displayName" renames the profile label (free-form Unicode, an
+// empty value falls back to the profile name); on its own it keeps the stored
+// outbound untouched and does not restart Xray.
 func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	var body struct {
-		Outbound map[string]any       `json:"outbound"`
-		Spec     *config.OutboundSpec `json:"spec"`
+		DisplayName *string              `json:"displayName"`
+		Outbound    map[string]any       `json:"outbound"`
+		Spec        *config.OutboundSpec `json:"spec"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -408,6 +412,24 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	cur, err := s.store.GetProfile(name)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	displayName := cur.DisplayName
+	if body.DisplayName != nil {
+		displayName = config.NormalizeDisplayName(*body.DisplayName)
+	}
+	if body.Spec == nil && body.Outbound == nil {
+		if body.DisplayName == nil {
+			writeError(w, http.StatusBadRequest, "err.badOutbound")
+			return
+		}
+		// Rename only: the outbound stays as it is, so Xray is not restarted.
+		p := &config.Profile{Name: name, DisplayName: displayName, Outbound: cur.Outbound}
+		if err := s.store.SaveProfile(p); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, newProfileView(p))
 		return
 	}
 	var ob map[string]any
@@ -456,7 +478,7 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, key)
 		return
 	}
-	p := &config.Profile{Name: name, DisplayName: cur.DisplayName, Outbound: ob}
+	p := &config.Profile{Name: name, DisplayName: displayName, Outbound: ob}
 	if err := s.store.SaveProfile(p); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

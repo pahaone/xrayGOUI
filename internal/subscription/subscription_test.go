@@ -408,6 +408,53 @@ func TestSyncLinkTitlesAndOrder(t *testing.T) {
 	}
 }
 
+// TestSyncRevertsRenamedDisplayName checks that a subscription profile renamed
+// by the user gets the inbound title back on the next subscription update: the
+// subscription is the source of truth for the name, and reverting it does not
+// restart Xray because the outbound did not change.
+func TestSyncRevertsRenamedDisplayName(t *testing.T) {
+	store := newFakeStore(t)
+	mgr := NewManager(t.TempDir(), store)
+
+	title := "🇫🇮 firstVLESS"
+	body := base64.StdEncoding.EncodeToString([]byte(linkWithTitle("first.psyching.net", title)))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	sub, err := mgr.Add(AddInput{URL: srv.URL, Name: "first.psyching.net"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := config.ProfileSlug(title)
+	if got := store.titles[name]; got != title {
+		t.Fatalf("display name after add = %q, want %q", got, title)
+	}
+
+	// The user renames the profile in the profiles list.
+	store.titles[name] = "Мой VPN"
+	saves := store.saves
+	changed := 0
+	mgr.OnProfileChanged = func(string) { changed++ }
+	if got := mgr.Sync(sub.ID); got.LastUpdate == nil || !got.LastUpdate.OK {
+		t.Fatalf("sync failed: %+v", got.LastUpdate)
+	}
+	if got := store.titles[name]; got != title {
+		t.Errorf("display name after sync = %q, want the inbound title %q", got, title)
+	}
+	if store.saves == saves {
+		t.Error("the renamed profile must be rewritten by the subscription update")
+	}
+	if changed != 0 {
+		t.Errorf("a rename-only difference must not restart Xray, calls: %d", changed)
+	}
+	// The source identity stays the inbound title, so the profile is not recreated.
+	if src := mgr.ProfileSourceOf(name); src == nil || src.RemoteName != title {
+		t.Errorf("source after sync = %+v, want remoteName %q", src, title)
+	}
+}
+
 // TestSyncAdoptsLegacyProfile checks the migration of a profile created
 // before titles were kept: the folder named after the fallback name
 // ("first.psyching.net-1") is adopted by its outbound hash, keeps its files

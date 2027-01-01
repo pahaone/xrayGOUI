@@ -288,6 +288,24 @@ func (s *Store) SaveSettings(st *Settings) error {
 	return writeJSON(s.settingsPath(), st)
 }
 
+// NormalizeDisplayName normalizes a user-typed profile display name: tabs and
+// line breaks behave like spaces, other control characters are dropped, runs of
+// whitespace collapse into one space and the result is capped at the same 64
+// runes a share link title is limited to (see maxTitleRunes). An empty result
+// means "no display name": the UI falls back to the profile name.
+func NormalizeDisplayName(raw string) string {
+	raw = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t' || r == '\n' || r == '\r':
+			return ' '
+		case r < 0x20 || r == 0x7f:
+			return -1
+		}
+		return r
+	}, raw)
+	return truncateRunes(strings.Join(strings.Fields(raw), " "), maxTitleRunes)
+}
+
 func validateName(name string) error {
 	if !nameRe.MatchString(name) || name == "." || name == ".." {
 		return fmt.Errorf("недопустимое имя профиля %q (разрешены латиница, цифры, . _ -, до 64 символов)", name)

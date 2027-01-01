@@ -190,6 +190,157 @@ func TestHandleImportProfileAmneziaWG(t *testing.T) {
 	}
 }
 
+// TestHandleRenameProfile covers renaming a profile through
+// PUT /api/profiles/{name}: a body with only "displayName" renames the label
+// and keeps the stored outbound, an empty value falls back to the profile
+// name, and a normal update (spec/outbound) keeps the stored display name.
+func TestHandleRenameProfile(t *testing.T) {
+	store, err := config.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeProfileFile(t, store, "firstVLESS", "🇫🇮 firstVLESS")
+	writeSourceFile(t, store, "firstVLESS", "s1", "🇫🇮 firstVLESS", 0)
+	before, err := store.GetProfile("firstVLESS")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{store: store, subs: subscription.NewManager(store.DataDir(), store), runner: runner.New("")}
+	do := func(t *testing.T, payload any) *httptest.ResponseRecorder {
+		t.Helper()
+		data, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPut, "/api/profiles/firstVLESS", bytes.NewReader(data))
+		req.Header.Set("Content-Type", "application/json")
+		req.SetPathValue("name", "firstVLESS")
+		rec := httptest.NewRecorder()
+		s.handleUpdateProfile(rec, req)
+		return rec
+	}
+	var view struct {
+		Name        string `json:"name"`
+		DisplayName string `json:"displayName"`
+	}
+
+	// A rename: whitespace and control characters are normalized.
+	rec := do(t, map[string]any{"displayName": "  Мой\t  VPN\n"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("rename: status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
+		t.Fatalf("unmarshal: %v (%s)", err, rec.Body.String())
+	}
+	if view.Name != "firstVLESS" || view.DisplayName != "Мой VPN" {
+		t.Fatalf("renamed view = %+v, want displayName \"Мой VPN\"", view)
+	}
+	p, err := store.GetProfile("firstVLESS")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.DisplayName != "Мой VPN" {
+		t.Errorf("stored displayName = %q, want \"Мой VPN\"", p.DisplayName)
+	}
+	// The outbound must stay untouched.
+	beforePort, _ := config.OutboundPort(before.Outbound)
+	afterPort, _ := config.OutboundPort(p.Outbound)
+	if p.Outbound["protocol"] != before.Outbound["protocol"] || afterPort != beforePort || afterPort != 443 {
+		t.Errorf("outbound changed on rename: %v (port %d, want %d)", p.Outbound, afterPort, beforePort)
+	}
+	// Renaming does not detach the profile from its subscription.
+	if src := s.subs.ProfileSourceOf("firstVLESS"); src == nil || src.RemoteName != "🇫🇮 firstVLESS" {
+		t.Errorf("source after rename = %+v, want the inbound title kept", src)
+	}
+
+	// A normal save from the form keeps the new display name.
+	rec = do(t, map[string]any{"spec": map[string]any{
+		"protocol": "vless", "network": "tcp", "security": "none",
+		"address": "vpn.example", "port": 8443, "id": "6f1c0d2e-1111-2222-3333-444455556666",
+	}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update: status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if p, err = store.GetProfile("firstVLESS"); err != nil {
+		t.Fatal(err)
+	}
+	if p.DisplayName != "Мой VPN" {
+		t.Errorf("displayName after a form save = %q, want \"Мой VPN\"", p.DisplayName)
+	}
+	if port, _ := config.OutboundPort(p.Outbound); port != 8443 {
+		t.Errorf("stored port after the form save = %d, want 8443", port)
+	}
+
+	// A form save may carry a new display name as well.
+	rec = do(t, map[string]any{
+		"displayName": "Дом",
+		"spec": map[string]any{
+			"protocol": "vless", "network": "tcp", "security": "none",
+			"address": "vpn.example", "port": 8443, "id": "6f1c0d2e-1111-2222-3333-444455556666",
+		},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update with displayName: status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if p, err = store.GetProfile("firstVLESS"); err != nil {
+		t.Fatal(err)
+	}
+	if p.DisplayName != "Дом" {
+		t.Errorf("displayName after an update with displayName = %q, want \"Дом\"", p.DisplayName)
+	}
+
+	// An empty value clears the display name: the profile name is shown again.
+	rec = do(t, map[string]any{"displayName": "   "})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("reset: status = %d: %s", rec.Code, rec.Body.String())
+	}
+	// The view omits an empty display name (omitempty), so decode into a fresh
+	// struct to see the real value.
+	var resetView struct {
+		DisplayName string `json:"displayName"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resetView); err != nil {
+		t.Fatalf("unmarshal: %v (%s)", err, rec.Body.String())
+	}
+	if resetView.DisplayName != "" {
+		t.Errorf("displayName after reset = %q, want empty", resetView.DisplayName)
+	}
+	if p, err = store.GetProfile("firstVLESS"); err != nil {
+		t.Fatal(err)
+	}
+	if p.DisplayName != "" {
+		t.Errorf("stored displayName after reset = %q, want empty", p.DisplayName)
+	}
+	rec = httptest.NewRecorder()
+	s.handleListProfiles(rec, httptest.NewRequest(http.MethodGet, "/api/profiles", nil))
+	var items []profileListItem
+	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil {
+		t.Fatalf("unmarshal list: %v (%s)", err, rec.Body.String())
+	}
+	if len(items) != 1 || items[0].DisplayName != "firstVLESS" {
+		t.Errorf("list after reset = %+v, want displayName \"firstVLESS\"", items)
+	}
+
+	// The display name is capped like a share link title (64 runes).
+	long := strings.Repeat("я", 70)
+	if rec = do(t, map[string]any{"displayName": long}); rec.Code != http.StatusOK {
+		t.Fatalf("long name: status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if p, err = store.GetProfile("firstVLESS"); err != nil {
+		t.Fatal(err)
+	}
+	if got := []rune(p.DisplayName); len(got) != 64 {
+		t.Errorf("displayName length = %d runes, want 64", len(got))
+	}
+
+	// A body without any field is still rejected.
+	rec = do(t, map[string]any{})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty body: status = %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
 // TestHandleCreateProfileBlank covers the "new profile" flow of the web UI:
 // POST /api/profiles with a blank VLESS spec (no address, port 0) creates the
 // placeholder profile, the form save then fills the server in, and an

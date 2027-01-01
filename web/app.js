@@ -176,8 +176,13 @@ function renderProfiles() {
       (running ? `<span class="running-mark" title="${escapeHtml(I18N.t('side.runningMark'))}">●&nbsp;</span>` : '') +
       escapeHtml(label) +
       `</span>` +
-      `<span class="badge">${escapeHtml(I18N.t(PROTOCOLS[proto] ?? proto))}</span>`;
+      `<span class="badge">${escapeHtml(I18N.t(PROTOCOLS[proto] ?? proto))}</span>` +
+      `<button type="button" class="pre-rename" title="${escapeHtml(I18N.t('side.rename.title'))}">✎</button>`;
     li.onclick = () => selectProfile(p.name);
+    li.querySelector('.pre-rename').onclick = (e) => {
+      e.stopPropagation();
+      openRenameDialog(p.name);
+    };
     ul.appendChild(li);
   };
 
@@ -252,6 +257,52 @@ async function createProfile(name) {
     renderForm();
     refreshStatus();
     toast(I18N.t('toast.profileCreated', { name }));
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---------- renaming a profile ----------
+
+// renameState remembers the profile whose label is being edited in the rename
+// dialog (the dialog itself carries no profile data).
+const renameState = { name: null };
+
+// openRenameDialog edits the display name — the label shown in the profiles
+// list and in the editor header. The profile name stays the identifier used by
+// the API and by the data/profiles/<name> folder, so it is never changed here.
+function openRenameDialog(name) {
+  const p = state.profiles.find((x) => x.name === name);
+  if (!p) return;
+  renameState.name = name;
+  const input = $('#rename-input');
+  // An empty display name means "show the profile name": the placeholder
+  // shows which name is used in that case.
+  input.value = p.displayName || '';
+  input.placeholder = p.name;
+  $('#rename-hint').classList.toggle('hidden', !p.sub);
+  $('#rename-dialog').showModal();
+  input.focus();
+  input.select();
+}
+
+// renameProfile saves the new label via PUT /api/profiles/{name}. An empty
+// value clears the display name, so the profile name is shown again. The
+// profile editor is not rebuilt (unsaved form input survives); only the
+// header and the list are refreshed.
+async function renameProfile() {
+  const name = renameState.name;
+  if (!name) return;
+  try {
+    const updated = await putJSON('/profiles/' + encodeURIComponent(name), {
+      displayName: $('#rename-input').value.trim(),
+    });
+    $('#rename-dialog').close();
+    renameState.name = null;
+    if (state.current && state.current.name === name) {
+      state.current.displayName = updated.displayName || '';
+      $('#form-title').textContent = I18N.t('form.title', { name: profileName(state.current) });
+    }
+    await loadProfiles();
+    toast(I18N.t('toast.renamed'));
   } catch (e) { toast(e.message, true); }
 }
 
@@ -1853,6 +1904,14 @@ function init() {
     if (!name) { toast(I18N.t('toast.needProfileName'), true); return; }
     createProfile(name);
   };
+
+  $('#btn-rename-cancel').onclick = () => { renameState.name = null; $('#rename-dialog').close(); };
+  $('#btn-rename-ok').onclick = renameProfile;
+  // Enter in the rename field confirms the dialog (the forms suppress their
+  // native submit, see the listener above).
+  $('#rename-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); renameProfile(); }
+  });
 
   $('#btn-import').onclick = openImportDialog;
   $('#btn-import-cancel').onclick = () => $('#import-dialog').close();

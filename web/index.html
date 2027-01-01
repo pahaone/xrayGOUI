@@ -279,6 +279,21 @@
     </form>
   </dialog>
 
+  <dialog id="rename-dialog">
+    <form id="rename-form">
+      <h2 data-i18n="nameDialog.renameTitle">Переименовать профиль</h2>
+      <label><span data-i18n="nameDialog.displayNameLabel">Название профиля (как показывать в списке)</span>
+        <input type="text" id="rename-input" maxlength="64" spellcheck="false">
+      </label>
+      <p class="hint" data-i18n="nameDialog.folderHint">Меняется только подпись в списке и в заголовке редактора; папка профиля и его имя в API остаются прежними.</p>
+      <p id="rename-hint" class="hint hidden" data-i18n="nameDialog.subHint">Профиль создан подпиской: при обновлении подписки название вернётся к названию инбаунда.</p>
+      <div class="dialog-actions">
+        <button type="button" id="btn-rename-cancel" class="btn" data-i18n="nameDialog.cancel">Отмена</button>
+        <button type="button" id="btn-rename-ok" class="btn primary" data-i18n="nameDialog.renameOk">Переименовать</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="import-dialog">
     <form id="import-form">
       <h2 data-i18n="importDialog.title">Вставка конфигурации</h2>

@@ -9,6 +9,14 @@ Every version bump (`bump_version.ps1`) must add an entry here. The release
 workflow extracts the section matching `internal/version/VERSION` and uses it
 as the GitHub Release description.
 
+## [1.35.0] - 2027-01-01
+
+### Added
+- Profile renaming in the «Profiles» sidebar list: a pencil button (shown on hover, focus or for the selected profile) opens a rename dialog that edits the profile label (`displayName` — any Unicode, up to 64 runes, whitespace collapsed, control characters dropped; an empty value brings the profile name back). The profile name itself stays the identifier: the `data/profiles/<name>` folder, the API routes, `last-profile` and the running profile are unchanged, so no profile is recreated or switched. The editor header and the sidebar are updated right away, unsaved form input in the editor is not touched.
+- `PUT /api/profiles/{name}` accepts an optional `displayName`: with no `spec`/`outbound` in the body it is a rename-only request that keeps the stored outbound untouched and does not restart Xray; together with `spec`/`outbound` it renames and saves in one request. New `config.NormalizeDisplayName` helper.
+- Subscription profiles keep their link to the subscription after a rename, and a subscription update refreshes the label from the inbound title again: the subscription stays the source of truth for the name (the rename dialog warns about that for subscription profiles).
+- New ru/en dictionary keys: `side.rename.title`, `nameDialog.renameTitle`, `nameDialog.displayNameLabel`, `nameDialog.folderHint`, `nameDialog.subHint`, `nameDialog.renameOk`, `toast.renamed`.
+
 ## [1.34.1] - 2027-01-01
 
 ### Fixed
